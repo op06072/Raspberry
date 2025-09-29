@@ -176,7 +176,8 @@ if getattr(sys, 'frozen', False):  # 判断是否是打包后的应用
     old_base_path = Path(sys.executable).parent.parent / "Resources"
 else:
     # 开发环境路径（可以自定义）
-    old_base_path = Path(__file__).parent / "Resources"
+    # old_base_path = Path(__file__).parent / "Resources"
+    old_base_path = Path(__file__).parent
     #old_base_path = Path('/Applications/Raspberry.app/Contents/Resources')  # test
 source_dir = old_base_path
 target_dir = os.path.join(base_dir, resource_tarname)
