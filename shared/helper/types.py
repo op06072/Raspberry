@@ -34,5 +34,11 @@ class GroupSave:
     def from_save(cls, data):
         return cls(
             name = data.get('name', ''),
-            apps = data.get('apps', []),
+            apps = list(map(Path, data.get('apps', []))),
         )
+
+    def to_save(self):
+        return {
+            'name': self.name,
+            'apps': list(map(str, self.apps)),
+        }

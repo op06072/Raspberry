@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QGuiApplication, QFont, QMouseEvent
 
+from shared.helper.types import Group
 from shared.helper.ui_helpers import is_dark_theme
 from shared.helper.storage import save_groups, create_group_icon
 from shared.ui.widgets import GlassButtonWidget, AppButton
@@ -17,7 +18,7 @@ from shared.ui.widgets import GlassButtonWidget, AppButton
 
 class GroupWidget(QWidget):
     closed = pyqtSignal()
-    def __init__(self, group, parent=None, main_window=None, close_group_widget=None):
+    def __init__(self, group: Group, parent=None, main_window=None, close_group_widget=None):
         super().__init__(parent)
         self.group = group
         self.main_window = main_window
@@ -36,7 +37,7 @@ class GroupWidget(QWidget):
         content_width = apps_per_row * btn_size + (apps_per_row - 1) * spacing
         group_width = content_width + 2 * padding_lr
         group_width = min(group_width, int(screen.width() * 0.95))
-        apps_count = len(group['apps'])
+        apps_count = len(group.apps)
         max_rows = 5
         row_height = 150
         rows = min((apps_count + apps_per_row - 1) // apps_per_row, max_rows)
@@ -45,7 +46,7 @@ class GroupWidget(QWidget):
         self.setFixedSize(group_width, group_height)
         self.grp_layout = QVBoxLayout(self)
         self.grp_layout.setContentsMargins(padding_lr-8, 40, padding_lr-8, 60)
-        self.name_label = QLabel(group['name'])
+        self.name_label = QLabel(group.name)
         self.name_label.setFont(QFont("Arial", 20))
         self.name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.name_label.setFixedHeight(100)
@@ -90,7 +91,7 @@ class GroupWidget(QWidget):
         self.items_per_page = 35
         self._mouse_press_pos = None
         self._mouse_move_pos = None
-        self.display_apps(self.group['apps'], self.current_page)
+        self.display_apps(self.group.apps, self.current_page)
 
         self.focus_index = -1
         self.focused_btn = None
@@ -141,8 +142,7 @@ class GroupWidget(QWidget):
 
     def update_page_indicator(self, total_items):
         while self.page_indicator.count():
-            item = self.page_indicator.takeAt(0)
-            if item and (widget := item.widget()):
+            if (item := self.page_indicator.takeAt(0)) and (widget := item.widget()):
                 widget.deleteLater()
         total_pages = max(1, (total_items + self.items_per_page - 1) // self.items_per_page)
         dot_width = 40
@@ -152,18 +152,17 @@ class GroupWidget(QWidget):
         for i in range(total_pages):
             dot = QPushButton("●" if i == self.current_page else "○")
             dot.setFixedSize(dot_width, dot_width)
-            if is_dark_theme(QApplication.instance()):
-                dot_color = "#CCCCCC"
-            else:
-                dot_color = "#666666"
+            dot_color = "#CCCCCC" if is_dark_theme(QApplication.instance()) else "#666666"
             dot.setStyleSheet(f"border:none; font-size:18px; color: {dot_color};")
-            # dot.setStyleSheet("border:none; font-size:18px; color: #666;")
             dot.clicked.connect(lambda checked, idx=i: self.goto_page(idx))
             self.page_indicator.addWidget(dot)
 
     # gotoanimation
     def goto_page(self, page):
-        total_pages = max(1, (len(self.group['apps']) + self.items_per_page - 1) // self.items_per_page)
+        total_pages = max(
+            1,
+            (len(self.group.apps) + self.items_per_page - 1) // self.items_per_page,
+        )
         if page < 0 or page >= total_pages or page == self.current_page:
             return
         direction = "left" if page > self.current_page else "right"
@@ -185,7 +184,11 @@ class GroupWidget(QWidget):
         if self._mouse_press_pos is not None and self._mouse_move_pos is not None:
             dx = self._mouse_move_pos.x() - self._mouse_press_pos.x()
             if abs(dx) > 80:
-                total_pages = max(1, (len(self.group['apps']) + self.items_per_page - 1) // self.items_per_page)
+                total_pages = max(
+                    1,
+                    (len(self.group.apps) + self.items_per_page - 1)
+                    // self.items_per_page,
+                )
                 if dx < 0:
                     self.goto_page(min(self.current_page + 1, total_pages - 1))
                 else:
@@ -198,11 +201,10 @@ class GroupWidget(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and self.close_group_widget:
             self.close_group_widget()
 
-    # def edit_name(self, event):
-    def edit_name(self, a0):
+    def edit_name(self, event):
         parent = self.name_label.parentWidget()
         geo = self.name_label.geometry()
-        self.name_edit = QLineEdit(self.group['name'], parent)
+        self.name_edit = QLineEdit(self.group.name, parent)
         self.name_edit.setFont(self.name_label.font())
         self.name_edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.name_edit.setGeometry(geo)
@@ -217,31 +219,29 @@ class GroupWidget(QWidget):
 
     def save_name(self):
         new_name = self.name_edit.text()
-        self.group['name'] = new_name
+        self.group.name = new_name
         self.name_label.setText(new_name)
         self.name_label.show()
         self.name_edit.deleteLater()
         self.grid_widget.show()
         self.page_indicator_widget.show()
-        if self.main_window:
-            self.main_window.refresh_groups()
-            save_groups(self.main_window.groups)
+        if mw := self.main_window:
+            mw.refresh_groups()
+            save_groups(mw.groups)
 
     def focus_next_btn(self):
-        btns = [w for w in self.grid_widget.findChildren(AppButton)]
-        if not btns:
-            return
-        if self.focused_btn not in btns:
-            self.focus_index = -1
-            self.focused_btn = None
-        if self.focused_btn:
-            self.focused_btn.icon_label.setStyleSheet("")
-        self.focus_index = (self.focus_index + 1) % len(btns)
-        self.focused_btn = btns[self.focus_index]
-        self.focused_btn.icon_label.setStyleSheet(
-            "border: 1.5px solid #0085FF; border-radius: 24px; padding: 0px;"
-        )
-        self.setFocus()
+        if btns := [w for w in self.grid_widget.findChildren(AppButton)]:
+            if self.focused_btn not in btns:
+                self.focus_index = -1
+                self.focused_btn = None
+            if self.focused_btn:
+                self.focused_btn.icon_label.setStyleSheet("")
+            self.focus_index = (self.focus_index + 1) % len(btns)
+            self.focused_btn = btns[self.focus_index]
+            self.focused_btn.icon_label.setStyleSheet(
+                "border: 1.5px solid #0085FF; border-radius: 24px; padding: 0px;"
+            )
+            self.setFocus()
 
     def focus_prev_btn(self):
         btns = [w for w in self.grid_widget.findChildren(AppButton)]
@@ -309,7 +309,7 @@ class GroupWidget(QWidget):
             if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
                 self.move_focused_btn_right()
                 return True
-            total_pages = max(1, (len(self.group['apps']) + self.items_per_page - 1) // self.items_per_page)
+            total_pages = max(1, (len(self.group.apps) + self.items_per_page - 1) // self.items_per_page)
             self.goto_page(min(self.current_page + 1, total_pages - 1))
             return True
         elif event.key() == Qt.Key.Key_Space:
@@ -380,7 +380,7 @@ class GroupWidget(QWidget):
         elif self._accumulated_scroll <= -self._scroll_threshold:
             self._start_cooldown()
             self._reset_scroll()
-            total_pages = max(1, (len(self.group['apps']) + self.items_per_page - 1) // self.items_per_page)
+            total_pages = max(1, (len(self.group.apps) + self.items_per_page - 1) // self.items_per_page)
             self.goto_page(min(self.current_page + 1, total_pages - 1))
 
     def _start_cooldown(self):
@@ -396,39 +396,40 @@ class GroupWidget(QWidget):
     def move_focused_btn_left(self):
         if not self.focused_btn:
             return
-        for idx, app in enumerate(self.group['apps']):
+        for idx, app in enumerate(self.group.apps):
             if self.focused_btn.app_info == app:
                 break
         else:
             return
         if idx == 0:
             return
-        self.group['apps'][idx], self.group['apps'][idx - 1] = self.group['apps'][idx - 1], self.group['apps'][idx]
-        self.group['icon'] = create_group_icon(self.group['apps'])
+        self.group.apps[idx], self.group.apps[idx - 1] = self.group.apps[idx - 1], self.group.apps[idx]
+        self.group.icon = create_group_icon(self.group.apps)
         if self.main_window:
             save_groups(self.main_window.groups)
         new_page = (idx - 1) // self.items_per_page
         self.current_page = new_page
-        self.display_apps(self.group['apps'], self.current_page)
+        self.display_apps(self.group.apps, self.current_page)
         self.focus_index = (idx - 1) % self.items_per_page
         self.set_focus_by_global_index(idx - 1)
 
     def move_focused_btn_right(self):
         if not self.focused_btn:
             return
-        for idx, app in enumerate(self.group['apps']):
+        for idx, app in enumerate(self.group.apps):
             if self.focused_btn.app_info == app:
                 break
         else:
             return
-        if idx == len(self.group['apps']) - 1:
+        if idx == len(self.group.apps) - 1:
             return
-        self.group['apps'][idx], self.group['apps'][idx + 1] = self.group['apps'][idx + 1], self.group['apps'][idx]
-        self.group['icon'] = create_group_icon(self.group['apps'])
-        save_groups(self.main_window.groups)
+        self.group.apps[idx], self.group.apps[idx + 1] = self.group.apps[idx + 1], self.group.apps[idx]
+        self.group.icon = create_group_icon(self.group.apps)
+        if self.main_window:
+            save_groups(self.main_window.groups)
         new_page = (idx + 1) // self.items_per_page
         self.current_page = new_page
-        self.display_apps(self.group['apps'], self.current_page)
+        self.display_apps(self.group.apps, self.current_page)
         self.focus_index = (idx + 1) % self.items_per_page
         self.set_focus_by_global_index(idx + 1)
 
@@ -449,7 +450,7 @@ class GroupWidget(QWidget):
         grid = self.grid_widget
         old_btns = [w for w in grid.findChildren(AppButton)]
         if not old_btns:
-            self.display_apps(self.group['apps'], new_page)
+            self.display_apps(self.group.apps, new_page)
             return
 
         screen_width = self.width()
@@ -476,7 +477,7 @@ class GroupWidget(QWidget):
                 btn.hide()
                 btn.setParent(None)
                 btn.deleteLater()
-            self.display_apps(self.group['apps'], new_page)
+            self.display_apps(self.group.apps, new_page)
 
         anim_group_out.finished.connect(cleanup_old_btns)
         anim_group_out.start()

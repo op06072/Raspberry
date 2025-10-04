@@ -82,7 +82,7 @@ def save_groups(groups: Sequence[Group]) -> None:
         name = group.name,
         apps = [app.path for app in group.apps]
     ) for group in groups]
-    _write_json(GROUPS_FILE, data)
+    _write_json(GROUPS_FILE, [d.to_save() for d in data])
 
 def load_groups(apps: List[App]) -> List[Group]:
     data: Iterable[GroupSave] = map(GroupSave.from_save, _read_json(GROUPS_FILE))
