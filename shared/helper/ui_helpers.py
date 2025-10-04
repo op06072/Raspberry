@@ -1,19 +1,22 @@
 import math
-from typing import List
 from pathlib import Path
+from typing import List, Optional
 
-from PyQt6.QtCore import Qt, QPointF, QRectF
+from PyQt6.QtCore import QLocale, QTranslator, Qt, QPointF, QRectF, QLibraryInfo
 from PyQt6.QtGui import (
-    QImage, QLinearGradient, QColor, QPalette, QPen, QBrush, QPainterPath, QFontMetrics, QIcon, QPixmap, QPainter
+    QImage, QLinearGradient, QColor,
+    QPalette, QPen, QBrush, QPainterPath,
+    QFontMetrics, QIcon, QPixmap, QPainter
 )
 
 import objc
-from AppKit import NSWorkspace
+from AppKit import NSWorkspace, NSBitmapImageRep, NSPNGFileType
 from Foundation import NSUserDefaults, NSObject
 
 from PIL import Image, ImageQt
 
 from shared.helper.types import App
+from shared.helper.config import base_path
 
 
 def is_dark_theme(app):
@@ -80,9 +83,9 @@ def draw_highlight_with_fade(painter, points, start_idx, end_idx, fade_len=10, b
         path.moveTo(points[start])
         pts = points[start+1:end]
         if pad == 0:
-            pts = points[start:end]
+            pts = reversed(points[end:start])
         elif pad == 2:
-            pts = points[start+1:end+1]
+            pts = reversed(points[end+1:start+1])
         for pt in pts:
             path.lineTo(pt)
         painter.drawPath(path)
@@ -101,7 +104,9 @@ def draw_highlight_with_fade(painter, points, start_idx, end_idx, fade_len=10, b
         draw_path(fade_start, fade_end, 255, pad=0)
 
 def get_finder_icon(app_path: Path):
+    print("get finder icon from file", app_path)
     nsimage = NSWorkspace.sharedWorkspace().iconForFile_(str(app_path))
+    print("get finder icon from file", app_path)
     if nsimage is None:
         return QIcon()
     image_data = nsimage.TIFFRepresentation()
@@ -180,6 +185,57 @@ def create_group_icon(apps: List[App],
     painter.end()
     return QIcon(pixmap)
 
+def theme_change(app):
+    if is_dark_theme(app):
+        colors = [30, 40, 50, 220, 0x2D2D2D, 0xFFFFFF]
+    else:
+        colors = [255, 255, 240, 0, 0xF3F2EE, 0x000000]
+    color_roles = ["Window", "WindowText", "Base", "Text", "Button", "ButtonText"]
+    palette_color = [0, 3, 1, 3, 2, 3]
+
+    palette = QPalette()
+    for role, colour in zip(color_roles, palette_color):
+        color = colors[colour]
+        palette.setColor(getattr(QPalette.ColorRole, role), QColor(color, color, color))
+    app.setPalette(palette)
+    sheet_conf = f"""{{
+        border: 1px grey;
+        border-radius:4px;
+        padding: 1px 5px 1px 3px;
+        background-clip: border;
+        background-color: #{hex(colors[-2])[2:]};
+        color: #{hex(colors[-1])[2:]};
+        font: 14pt; 
+    }}"""
+    sheet = f"""
+    QTextEdit{sheet_conf}
+    QListWidget{sheet_conf}
+    QLabel{{
+        color: #{hex(colors[-1])[2:]}; 
+    }}   
+    """
+    app.setStyleSheet(sheet)
+
+def load_translation(app, lang: Optional[str] = None):
+    if lang is None or lang == "system":
+        lang = QLocale.system().name()
+
+    qt_trans = QTranslator(app)
+    qt_translations_path = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if qt_trans.load("qt_" + lang, qt_translations_path):
+        app.installTranslator(qt_trans)
+
+    app_trans = QTranslator(app)
+    search_paths = [
+        base_path / "translations",
+        Path.home() / "Library/Application Support/com.ryanthehito.raspberry/Resources/i18n",
+    ]
+    for p in search_paths:
+        qm_file = p / f"{lang}.qm"
+        if qm_file.exists() and app_trans.load(str(qm_file)):
+            app.installTranslator(app_trans)
+            break
+
 
 class ThemeObserver(NSObject):
     def initWithApp_(self, app):
@@ -188,38 +244,7 @@ class ThemeObserver(NSObject):
         return self
 
     def themeChanged_(self, notification):
-        if is_dark_theme(self.app):
-            colors = [30, 40, 50, 220, 0x2d2d2d, 0xffffff]
-        else:
-            colors = [255, 255, 240, 0, 0xf3f2ee, 0x000000]
-        color_roles = ["Window", "WindowText", "Base", "Text", "Button", "ButtonText"]
-        palette_color = [0, 3, 1, 3, 2, 3]
-
-        palette = QPalette()
-        for role, colour in zip(color_roles, palette_color):
-            color = colors[colour]
-            palette.setColor(
-                getattr(QPalette.ColorRole, role),
-                QColor(color, color, color)
-            )
-        self.app.setPalette(palette)
-        sheet_conf = f'''{{
-            border: 1px grey;
-            border-radius:4px;
-            padding: 1px 5px 1px 3px;
-            background-clip: border;
-            background-color: #{hex(colors[-2])[2:]};
-            color: #{hex(colors[-1])[2:]};
-            font: 14pt; 
-        }}'''
-        sheet = f'''
-        QTextEdit{sheet_conf}
-        QListWidget{sheet_conf}
-        QLabel{{
-            color: #{hex(colors[-1])[2:]}; 
-        }}   
-        '''
-        self.app.setStyleSheet(sheet)
+        theme_change(self.app)
 
 
 __all__ = [

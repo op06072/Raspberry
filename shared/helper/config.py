@@ -43,9 +43,12 @@ if DEV:
     else:
         source_dir = Path.cwd()
     target_dir = base_dir / resource_tarname
+    target_dir.mkdir(parents=True, exist_ok=True)
     for item in source_dir.iterdir():
-        if not (item.is_dir() or item.suffix == '.py'):
-            target_item = target_dir / item.name
-            if target_item.exists():
-                continue
-            item.symlink_to(target_item)
+        target_item = target_dir / item.name
+        if EDITION == "pro" and item.is_dir() and item.name == "i18n" and  target_item.exists():
+            target_item.rmdir()
+        if target_item.exists():
+            continue
+        if item.suffix != '.py':
+            target_item.symlink_to(item, target_is_directory=item.is_dir())

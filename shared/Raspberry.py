@@ -5,6 +5,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QColor
 from PyQt6.QtCore import QTimer
+from shared.helper.base import install_theme_observer
+from shared.helper.ui_helpers import ThemeObserver, theme_change
 from shared.ui.dialogs import IndexingDialog, PermissionInfoWidget
 from shared.ui.launchpad import LaunchpadWindow
 from shared.helper.workers import AppIndexWorker
@@ -20,7 +22,7 @@ style_sheet_ori = '''
 		border-radius: 9px;
 }
 	QTableWidget{
-		border: 1px solid grey;  
+		border: 1px solid grey;
 		border-radius:4px;
 		background-clip: border;
 		background-color: #FFFFFF;
@@ -47,25 +49,25 @@ style_sheet_ori = '''
 		color: #FFFFFF
 }
 	QPlainTextEdit{
-		border: 1px solid grey;  
+		border: 1px solid grey;
 		border-radius:4px;
-		padding: 1px 5px 1px 3px; 
+		padding: 1px 5px 1px 3px;
 		background-clip: border;
 		background-color: #F3F2EE;
 		color: #000000;
 		font: 14pt Times New Roman;
 }
 	QPlainTextEdit#edit{
-		border: 1px solid grey;  
+		border: 1px solid grey;
 		border-radius:4px;
-		padding: 1px 5px 1px 3px; 
+		padding: 1px 5px 1px 3px;
 		background-clip: border;
 		background-color: #FFFFFF;
 		color: rgb(113, 113, 113);
 		font: 14pt Helvetica;
 }
 	QTableWidget#small{
-		border: 1px solid grey;  
+		border: 1px solid grey;
 		border-radius:4px;
 		background-clip: border;
 		background-color: #F3F2EE;
@@ -78,24 +80,31 @@ style_sheet_ori = '''
 		background-color: #FFFFFF;
 }
 	QTextEdit{
-		border: 1px grey;  
+		border: 1px grey;
 		border-radius:4px;
-		padding: 1px 5px 1px 3px; 
+		padding: 1px 5px 1px 3px;
 		background-clip: border;
 		background-color: #F3F2EE;
 		color: #000000;
 		font: 14pt;
 }
 	QListWidget{
-		border: 1px grey;  
+		border: 1px grey;
 		border-radius:4px;
-		padding: 1px 5px 1px 3px; 
+		padding: 1px 5px 1px 3px;
 		background-clip: border;
 		background-color: #F3F2EE;
 		color: #000000;
 		font: 14pt;
 }
 '''
+
+app = QApplication(sys.argv)
+theme_observer = ThemeObserver()
+theme_observer.initWithApp_(app)
+theme_change(app)
+
+install_theme_observer(app)
 
 if __name__ == "__main__":
     SINGLETON = "com.ryanthehito.raspberry.singleton"
@@ -116,7 +125,7 @@ if __name__ == "__main__":
     win = None
 
     class _DockClickDelegate(NSObject):
-        def application_should_handle_reopen_has_visible_windows(self, app, flag):
+        def applicationShouldHandleReopen_hasVisibleWindows_(self, app, flag):
             if win is not None:
                 QTimer.singleShot(0, win.show_main_window)
             return False

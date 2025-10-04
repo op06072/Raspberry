@@ -18,12 +18,9 @@ from bs4 import BeautifulSoup
 import html2text
 
 # Shared helpers & widgets
-try:
-    from shared.helper.config import VERSION, BasePath, base_dir  # type: ignore
-except Exception:  # allow partial imports during refactor
-    VERSION, BasePath = "0.0.0", ""
-    base_dir = os.path.expanduser("~")
+from shared.helper.config import VERSION, base_path, base_dir  # type: ignore
 
+from shared.helper import base
 from shared.ui.widgets import WhiteButton, MacWindowButton
 
 
@@ -45,12 +42,12 @@ class CustomDialogTemplate(QDialog):
     def setUpMainWindow(self):
         widge_all = QWidget()
         l1 = QLabel(self)
-        png = QPixmap(BasePath + f"wechat{self.support_num}.png")
+        png = QPixmap(str(base_path / f"wechat{self.support_num}.png"))
         l1.setPixmap(png)
         l1.setMaximumSize(160, 240)
         l1.setScaledContents(True)
         l2 = QLabel(self)
-        png = QPixmap(BasePath + f"alipay{self.support_num}.png")
+        png = QPixmap(str(base_path / f"alipay{self.support_num}.png"))
         l2.setPixmap(png)
         l2.setMaximumSize(160, 240)
         l2.setScaledContents(True)

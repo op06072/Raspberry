@@ -50,6 +50,16 @@ def sync_app_paths() -> List[Path]:
         save_app_paths(valid_paths)
     return valid_paths
 
+def write_icon_png_cache(app_path: Path, cache_path: Path) -> bool:
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    if png := get_app_icon_png_bytes(app_path):
+        return False
+    tmp = cache_path.with_suffix(cache_path.suffix + ".tmp")
+    with open(tmp, "wb") as f:
+        f.write(png)
+    tmp.replace(cache_path)
+    return True
+
 def app_icon_cache_path(app_path: Path, app_name: str) -> Path:
     safe_name = app_name.replace("/", "_").replace(" ", "_")
     h = hashlib.md5(str(app_path).encode("utf-8")).hexdigest()[:6]
