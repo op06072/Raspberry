@@ -18,9 +18,8 @@ from bs4 import BeautifulSoup
 import html2text
 
 # Shared helpers & widgets
-from shared.helper.config import VERSION, base_path, base_dir  # type: ignore
+from shared.helper.config import VERSION, base_path, base_dir, EDITION  # type: ignore
 
-from shared.helper import base
 from shared.ui.widgets import WhiteButton, MacWindowButton
 
 
@@ -33,7 +32,10 @@ class CustomDialogTemplate(QDialog):
 
     def initUI(self):
         self.setUpMainWindow()
-        self.setWindowTitle("Thank you for your support!")
+        thx = "Thank you for your support!"
+        if EDITION == "pro":
+            thx = self.tr(thx)
+        self.setWindowTitle(thx)
         self.center()
         self.resize(440, 390)
         self.setFocus()
@@ -57,15 +59,24 @@ class CustomDialogTemplate(QDialog):
         bk.addWidget(l2)
         widge_all.setLayout(bk)
 
-        m1 = QLabel("Thank you for your kind support! 😊", self)
-        m2 = QLabel("I will write more interesting apps! 🥳", self)
+        thx_long = "Thank you for your kind support! 😊"
+        thx_short = "Thank you!"
+        future_text = "I will write more interesting apps! 🥳"
+        coffee = "Neither one above? Buy me a coffee~"
+        if EDITION == "pro":
+            thx_long = self.tr(thx_long)
+            thx_short = self.tr(thx_short)
+            future_text = self.tr(future_text)
+            coffee = self.tr(coffee)
+        m1 = QLabel(thx_long, self)
+        m2 = QLabel(future_text, self)
 
         widg_c = QWidget()
         widg_c.setFixedHeight(50)
-        bt1 = WhiteButton("Thank you!")
+        bt1 = WhiteButton(thx_short)
         bt1.setMinimumWidth(100)
         bt1.clicked.connect(self.cancel)
-        bt2 = WhiteButton("Neither one above? Buy me a coffee~")
+        bt2 = WhiteButton(coffee)
         bt2.setMinimumWidth(260)
         bt2.clicked.connect(self.coffee)
         blay8 = QHBoxLayout()
@@ -184,8 +195,16 @@ class WindowUpdate(QWidget):  # （Check for Updates）
         self.close_button.move(10, 10)
         self.close_button.clicked.connect(self.close)
 
+        last_ver = 'Latest version:'
+        cur_ver = 'Current version: v%n'
+        check_release = 'Check release:'
+        if EDITION == "pro":
+            last_ver = self.tr(last_ver)
+            cur_ver = self.tr(cur_ver)
+            check_release = self.tr(check_release)
+
         widg5 = QWidget()
-        lbl1 = QLabel('Latest version:', self)
+        lbl1 = QLabel(last_ver, self)
         self.lbl2 = QLabel('', self)
         blay5 = QHBoxLayout()
         blay5.setContentsMargins(0, 0, 0, 0)
@@ -195,7 +214,7 @@ class WindowUpdate(QWidget):  # （Check for Updates）
         widg5.setLayout(blay5)
 
         widg3 = QWidget()
-        self.lbl = QLabel(f'Current version: v{VERSION}', self)
+        self.lbl = QLabel(cur_ver.replace('%n', VERSION), self)
         blay3 = QHBoxLayout()
         blay3.setContentsMargins(0, 0, 0, 0)
         blay3.addWidget(self.lbl)
@@ -204,7 +223,7 @@ class WindowUpdate(QWidget):  # （Check for Updates）
 
         widg4 = QWidget()
         widg4.setFixedHeight(50)
-        lbl0 = QLabel('Check release:', self)
+        lbl0 = QLabel(check_release, self)
         bt1 = WhiteButton('Github')
         bt1.clicked.connect(self.upd)
         blay4 = QHBoxLayout()
@@ -238,6 +257,13 @@ class WindowUpdate(QWidget):  # （Check for Updates）
 
     def checkupdate(self):
         targetURL = 'https://github.com/Ryan-the-hito/Raspberry/releases'
+        update = ' (up-to-date)'
+        ready = ' is ready!'
+        nonet = 'No Intrenet'
+        if EDITION == "pro":
+            update = self.tr(update)
+            ready = self.tr(ready)
+            nonet = self.tr(nonet)
         try:
             urllib3.disable_warnings()
             logging.captureWarnings(True)
@@ -261,17 +287,20 @@ class WindowUpdate(QWidget):  # （Check for Updates）
                 plain_text_utf8 = plain_text_utf8.replace('  ', ' ')
             pattern2 = re.compile(r'(v\\d+\\.\\d+\\.\\d+)\\sLatest')
             result = ''.join(pattern2.findall(plain_text_utf8))
-            nowversion = self.lbl.text().replace('Current Version: ', '').replace('Current version: ', '')
+            if EDITION:
+                nowversion = 'v' + VERSION
+            else:
+                nowversion = re.sub("Current [Vv]ersion", '', self.lbl.text())
             if result == nowversion:
-                alertupdate = result + ' (up-to-date)'
+                alertupdate = result + update
                 self.lbl2.setText(alertupdate)
                 self.lbl2.adjustSize()
             else:
-                alertupdate = result + ' is ready!'
+                alertupdate = result + ready
                 self.lbl2.setText(alertupdate)
                 self.lbl2.adjustSize()
         except Exception:
-            alertupdate = 'No Intrenet'
+            alertupdate = nonet
             self.lbl2.setText(alertupdate)
             self.lbl2.adjustSize()
 
@@ -328,10 +357,7 @@ class PermissionInfoWidget(QWidget):
 
         layout = QVBoxLayout()
 
-        title = QLabel("<h2>Permissions Required</h2>")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title)
-
+        permission = "<h2>Permissions Required</h2>"
         info_text = (
             "<b>This application requires the following macOS permissions:</b><br><br>"
             "<b>Accessibility</b> and <b>Automation / AppleEvents:</b><br>"
@@ -370,6 +396,13 @@ class PermissionInfoWidget(QWidget):
             "• If you previously had many Launchpad groups and want to transfer them efficiently, Raspberry offers a paid feature to back up and import your group information before upgrading to macOS 26. About 80–90% of apps can be grouped with a click. If you have many apps, this feature can save you significant time!<br><br>"
             "<b>Enjoy using Raspberry! 😊🎉</b>"
         )
+        if EDITION == "pro":
+            permission = self.tr(permission)
+            info_text = self.tr(info_text)
+
+        title = QLabel(permission)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(title)
 
         info_label = QTextEdit()
         info_label.setReadOnly(True)

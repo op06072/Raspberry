@@ -1,12 +1,11 @@
 import sys
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import (
-    QApplication, QWidget,
-)
+from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QColor
 from PyQt6.QtCore import QTimer
 from shared.helper.base import install_theme_observer
-from shared.helper.ui_helpers import ThemeObserver, theme_change
+from shared.helper.config import EDITION, RASPBERRY_CONFIG
+from shared.helper.ui_helpers import ThemeObserver, theme_change, load_translation
 from shared.ui.dialogs import IndexingDialog, PermissionInfoWidget
 from shared.ui.launchpad import LaunchpadWindow
 from shared.helper.workers import AppIndexWorker
@@ -121,6 +120,15 @@ if __name__ == "__main__":
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+
+    lang_file = RASPBERRY_CONFIG / ".raspberry_lang"
+    if EDITION == "pro":
+        if lang_file.exists():
+            lang = lang_file.read_text(encoding="utf-8").strip()
+        else:
+            lang = "system"
+        load_translation(app, lang)
+
 
     win = None
 

@@ -1,11 +1,14 @@
 import os
 import time
+import yaml
+import json
 import shutil
 import plistlib
 import subprocess
 import webbrowser
 from pathlib import Path
-from typing import Optional, List, Tuple, Dict
+from datetime import datetime
+from typing import Optional, List, Tuple, Dict, Iterable
 
 from PyQt6.QtGui import QGuiApplication, QCursor, QMouseEvent, QAction
 from PyQt6.QtCore import (
@@ -24,7 +27,12 @@ from shared.ui.widgets import (
     GroupButton, AppButton, EmptyButton,
 )
 
-from shared.helper.config import base_dir, base_path
+from shared.helper.config import (
+    EDITION, RASPBERRY_CONFIG, base_dir, base_path,
+    APP_PATHS_FILE, GROUPS_FILE,
+    APP_ORDER_FILE, MAIN_ORDER_FILE,
+    ICON_CACHE_DIR,
+)
 from shared.helper.types import Group, App
 from shared.helper.workers import AppScanWorker, ClearCacheWorker
 from shared.helper.ui_helpers import get_finder_icon, is_dark_theme
@@ -77,7 +85,7 @@ class LaunchpadWindow(QWidget):
             if ('app', a) not in self.main_order and not any(a in g.apps for g in self.groups):
                 self.main_order.append(('app', a))
 
-        order = load_app_order()
+        order = list(load_app_order())
         app_dict: Dict[Path, App] = {a.path: a for a in self.apps if not any(a in g.apps for g in self.groups)}
         ordered_apps: List[App] = [app_dict[p] for p in order if p in app_dict]
         unordered_apps = [a for p, a in app_dict.items() if p not in order]
@@ -100,16 +108,54 @@ class LaunchpadWindow(QWidget):
         self.installEventFilter(self)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
+        action_menu_text = "Actions"
+        show_main_text = "⭕️ Display the main interface"
+        close_main_text = "❌ Close the main interface"
+        update_single_app_icon_text = "❇️ Update the specified app icon cache"
+        clear_cache_text = "🧹 Clear icon cache and refresh all apps"
+        always_hide_dock_text = "🌀 Always hide Dock"
+        start_on_login_text = "🛠️ Start on login"
+        restart_text = "🔁 Click to restart"
+        run_lporg_text = "▶️ Back up Launchpad groups to Raspberry"
+        backup_groups_text = "🗂️ Backup current groups"
+        restore_backup_text = "🔄 Restore backups"
+        about_menu_text = "Info"
+        about_text = "🆕 Check for Updates"
+        help_text = "ℹ️ About this app"
+        website_text = "🔤 Guide and Support"
+        lang_text = "🌐 Language"
+        if EDITION == "pro":
+            action_menu_text = self.tr(action_menu_text)
+            show_main_text = self.tr(show_main_text)
+            close_main_text = self.tr(close_main_text)
+            update_single_app_icon_text = self.tr(update_single_app_icon_text)
+            clear_cache_text = self.tr(clear_cache_text)
+            always_hide_dock_text = self.tr(always_hide_dock_text)
+            start_on_login_text = self.tr(start_on_login_text)
+            restart_text = self.tr(restart_text)
+            run_lporg_text = self.tr(run_lporg_text)
+            backup_groups_text = self.tr(backup_groups_text)
+            restore_backup_text = self.tr(restore_backup_text)
+            about_menu_text = self.tr(about_menu_text)
+            about_text = self.tr(about_text)
+            help_text = self.tr(help_text)
+            website_text = self.tr(website_text)
+            lang_text = self.tr(lang_text)
+        else:
+            run_lporg_text += " (Paid feature)"
+            backup_groups_text += " (Paid feature)"
+            restore_backup_text += " (Paid feature)"
+
         self.menu_bar = QMenuBar(self)
         self.menu_bar.setGeometry(0, 0, 300, 24)
-        self.menu = self.menu_bar.addMenu("Actions")
+        self.menu = self.menu_bar.addMenu(action_menu_text)
 
         if self.menu:
-            self.show_main_action = QAction("⭕️ Display the main interface", self)
+            self.show_main_action = QAction(show_main_text, self)
             self.menu.addAction(self.show_main_action)
             self.show_main_action.triggered.connect(self.show_main_window)
 
-            self.close_main_action = QAction("❌ Close the main interface", self)
+            self.close_main_action = QAction(close_main_text, self)
             self.close_main_action.setShortcut("Ctrl+W")
             self.menu.addAction(self.close_main_action)
             self.close_main_action.triggered.connect(self.close_main_window)
@@ -136,27 +182,25 @@ class LaunchpadWindow(QWidget):
             self.reset_all_action.triggered.connect(self.reset_all_data_and_restart)
 
             self.update_single_app_icon_action = QAction(
-                "❇️ Update the specified app icon cache", self
+                update_single_app_icon_text, self
             )
             self.menu.addAction(self.update_single_app_icon_action)
             self.update_single_app_icon_action.triggered.connect(
                 self.update_single_app_icon
             )
 
-            self.clear_cache_action = QAction(
-                "🧹 Clear icon cache and refresh all apps", self
-            )
+            self.clear_cache_action = QAction(clear_cache_text, self)
             self.menu.addAction(self.clear_cache_action)
             self.clear_cache_action.triggered.connect(self.clear_icon_cache_and_refresh)
 
             self.menu.addSeparator()
 
-            self.always_hide_dock_action = QAction("🌀 Always hide Dock", self)
+            self.always_hide_dock_action = QAction(always_hide_dock_text, self)
             self.menu.addAction(self.always_hide_dock_action)
             self.always_hide_dock_action.setCheckable(True)
             self.always_hide_dock_action.triggered.connect(self.always_hide_dock)
             # login
-            self.action10 = QAction("🛠️ Start on login")
+            self.action10 = QAction(start_on_login_text)
             self.action10.setCheckable(True)
             self.menu.addAction(self.action10)
             plist_filename = "com.ryanthehito.raspberry.plist"
@@ -169,41 +213,37 @@ class LaunchpadWindow(QWidget):
                 self.action10.setChecked(False)
             self.action10.triggered.connect(self.login_start)
             # restart
-            self.action8 = QAction("🔁 Click to restart")
+            self.action8 = QAction(restart_text)
             self.menu.addAction(self.action8)
             self.action8.triggered.connect(self.restart_app)
 
             self.menu.addSeparator()
 
-            self.run_lporg_action = QAction(
-                "▶️ Back up Launchpad groups to Raspberry (Paid feature)", self
-            )
+            self.run_lporg_action = QAction(run_lporg_text, self)
             self.menu.addAction(self.run_lporg_action)
             self.run_lporg_action.triggered.connect(self.run_lporg)
 
-            self.backup_groups_action = QAction(
-                "🗂️ Backup current groups (Paid feature)", self
-            )
+            self.backup_groups_action = QAction(backup_groups_text, self)
             self.menu.addAction(self.backup_groups_action)
             self.backup_groups_action.triggered.connect(self.backup_groups)
 
-            self.restore_backup_action = QAction("🔄 Restore backups (Paid feature)", self)
+            self.restore_backup_action = QAction(restore_backup_text, self)
             self.menu.addAction(self.restore_backup_action)
             self.restore_backup_action.triggered.connect(self.restore_backup)
 
-            self.about_menu = self.menu_bar.addMenu("Info")
+            self.about_menu = self.menu_bar.addMenu(about_menu_text)
             if self.about_menu:
-                self.about_action = QAction("🆕 Check for Updates", self)
+                self.about_action = QAction(about_text, self)
                 self.win_update = WindowUpdate()
                 self.about_action.triggered.connect(self.win_update.activate)
                 self.about_menu.addAction(self.about_action)
 
-                self.help_action = QAction("ℹ️ About this app", self)
+                self.help_action = QAction(help_text, self)
                 self.win_about = WindowAbout()
                 self.help_action.triggered.connect(self.win_about.activate)
                 self.about_menu.addAction(self.help_action)
 
-                self.website_action = QAction("🔤 Guide and Support", self)
+                self.website_action = QAction(website_text, self)
                 self.win_permission = PermissionInfoWidget()
                 self.website_action.triggered.connect(self.win_permission.show_window)
                 self.about_menu.addAction(self.website_action)
@@ -300,9 +340,9 @@ class LaunchpadWindow(QWidget):
             row, col = divmod(idx, 7)
             if row >= 5:
                 break
-            if typ == 'group':
+            if typ == 'group' and isinstance(obj, Group):
                 btn = GroupButton(obj, self.main_content.grid_widget, main_window=self)
-            else:
+            elif isinstance(obj, App):
                 btn = AppButton(obj, self.main_content.grid_widget, main_window=self)
             grid_layout.addWidget(btn, row, col)
 
@@ -314,10 +354,7 @@ class LaunchpadWindow(QWidget):
             btn = EmptyButton(main_window=self, parent=self.main_content.grid_widget)
             grid_layout.addWidget(btn, row, col)
 
-        if is_searching:
-            self.update_page_indicator(len(apps))
-        else:
-            self.update_page_indicator(len(self.main_order))
+        self.update_page_indicator(len(apps if is_searching else self.main_order))
         self.focus_index = -1
         self.focused_btn = None
 
@@ -332,10 +369,7 @@ class LaunchpadWindow(QWidget):
         for i in range(total_pages):
             dot = QPushButton("●" if i == self.current_page else "○")
             dot.setFixedSize(24, 24)
-            if is_dark_theme(QApplication.instance()):
-                dot_color = "#CCCCCC"
-            else:
-                dot_color = "#666666"
+            dot_color = "#CCCCCC" if is_dark_theme(QApplication.instance()) else "#666666"
             dot.setStyleSheet(f"border:none; font-size:18px; color: {dot_color};")
             dot.clicked.connect(lambda checked, idx=i: self.goto_page(idx))
             page_indicator.addWidget(dot)
@@ -373,7 +407,7 @@ class LaunchpadWindow(QWidget):
         self.current_page = 0
         self.display_apps(self.filtered_apps, self.current_page)
 
-    def combine_app_to_group(self, app_btn, group):
+    def combine_app_to_group(self, app_btn, group: Optional[Group]):
         for g in self.groups:
             gapps = g.apps
             if (app_btn.app_info in gapps) and isinstance(gapps, list):
@@ -383,8 +417,8 @@ class LaunchpadWindow(QWidget):
         if group is None:
             group = Group(
                 name = 'New Group',
-                apps = app_btn.app_info,
-                icon = create_group_icon(app_btn.app_info),
+                apps = [app_btn.app_info],
+                icon = create_group_icon([app_btn.app_info]),
             )
             self.groups.append(group)
             last_group_idx = -1
@@ -393,10 +427,9 @@ class LaunchpadWindow(QWidget):
                     last_group_idx = idx
             insert_idx = last_group_idx + 1
             self.main_order.insert(insert_idx, ('group', group))
-        else:
-            if app_btn.app_info not in group['apps']:
-                group['apps'].append(app_btn.app_info)
-                group['icon'] = create_group_icon(group['apps'])
+        elif app_btn.app_info not in group.apps:
+            group.apps.append(app_btn.app_info)
+            group.icon = create_group_icon(group.apps)
         if app_btn.app_info in self.filtered_apps:
             self.filtered_apps.remove(app_btn.app_info)
         for idx, (typ, obj) in enumerate(self.main_order):
@@ -411,16 +444,16 @@ class LaunchpadWindow(QWidget):
         if is_searching:
             self.main_content.search_bar.setText('')
 
-    def move_app_to_group(self, app_btn, target_group):
+    def move_app_to_group(self, app_btn, target_group: Group):
         from_group = None
         for group in self.groups:
             if app_btn.app_info in group.apps:
                 group.apps.remove(app_btn.app_info)
                 group.icon = create_group_icon(group.apps)
                 from_group = group
-        if app_btn.app_info not in target_group['apps']:
-            target_group['apps'].append(app_btn.app_info)
-            target_group['icon'] = create_group_icon(target_group['apps'])
+        if app_btn.app_info not in target_group.apps:
+            target_group.apps.append(app_btn.app_info)
+            target_group.icon = create_group_icon(target_group.apps)
         save_groups(self.groups)
         self.filtered_apps = [a for a in self.apps if not any(a in g.apps for g in self.groups)]
         self.display_apps(self.filtered_apps, self.current_page)
@@ -564,11 +597,11 @@ class LaunchpadWindow(QWidget):
         self.save_current_order()
         self.display_apps(self.filtered_apps, self.current_page)
         if self.group_widget:
-            self.group_widget.display_apps(self.group_widget.group['apps'], self.group_widget.current_page)
+            self.group_widget.display_apps(self.group_widget.group.apps, self.group_widget.current_page)
 
-    def disband_group(self, group):
+    def disband_group(self, group: Group):
         apps_to_add = []
-        for app in group['apps']:
+        for app in group.apps:
             in_other_group = any(app in g.apps for g in self.groups if g is not group)
             if not in_other_group:
                 if app not in self.filtered_apps:
@@ -607,7 +640,7 @@ class LaunchpadWindow(QWidget):
         return result
 
     def on_new_apps_found(self, result):
-        new_apps = result.get('new_apps', [])
+        new_apps: List[App] = result.get('new_apps', [])
         all_paths = set(result.get('all_paths', []))
         if not self.main_order:
             self.main_order = [('group', g) for g in self.groups]
@@ -618,12 +651,12 @@ class LaunchpadWindow(QWidget):
             for a in new_apps:
                 if not any(a in g.apps for g in self.groups):
                     already_in_main = any(
-                        (typ == 'app' and isinstance(obj, App) and obj.path == a['path'])
+                        (typ == 'app' and isinstance(obj, App) and obj.path == a.path)
                         for typ, obj in self.main_order
                     )
                     if not already_in_main:
                         self.main_order.append(('app', a))
-                    already_in_filtered = any(a['path'] == fa.path for fa in self.filtered_apps)
+                    already_in_filtered = any(a.path == fa.path for fa in self.filtered_apps)
                     if not already_in_filtered:
                         self.filtered_apps.append(a)
         current_paths = set(a.path for a in self.apps)
@@ -638,8 +671,8 @@ class LaunchpadWindow(QWidget):
             for path in removed_paths:
                 app_name = None
                 for a in new_apps:
-                    if a['path'] == path:
-                        app_name = a['name']
+                    if a.path == path:
+                        app_name = a.name
                         break
                 if not app_name:
                     for a in self.apps:
@@ -806,10 +839,10 @@ class LaunchpadWindow(QWidget):
             return True
         return False
 
-    def move_app_out_of_group(self, app_info, group):
-        if app_info in group['apps']:
-            group['apps'].remove(app_info)
-            group['icon'] = create_group_icon(group['apps'])
+    def move_app_out_of_group(self, app_info, group: Group):
+        if app_info in group.apps:
+            group.apps.remove(app_info)
+            group.icon = create_group_icon(group.apps)
             save_groups(self.groups)
         in_other_group = any(
             app_info in g.apps for g in self.groups if g is not group
@@ -818,7 +851,7 @@ class LaunchpadWindow(QWidget):
             self.filtered_apps.append(app_info)
             self.main_order = [(typ, obj) for (typ, obj) in self.main_order if not (typ == 'app' and obj == app_info)]
             last_app_idx = -1
-            for idx, (typ, obj) in enumerate(self.main_order):
+            for idx, (typ, _) in enumerate(self.main_order):
                 if typ == 'app':
                     last_app_idx = idx
             insert_idx = last_app_idx + 1
@@ -826,11 +859,14 @@ class LaunchpadWindow(QWidget):
             self.save_current_order()
         self.display_apps(self.filtered_apps, self.current_page)
         if self.group_widget and self.group_widget.group is group:
-            self.group_widget.display_apps(group['apps'], self.group_widget.current_page)
+            self.group_widget.display_apps(group.apps, self.group_widget.current_page)
 
     def clear_icon_cache_and_refresh(self):
         if self.clear_cache_worker and self.clear_cache_worker.isRunning():
-            msg = CustomMessageBox("Clearing cache and refreshing the app, please do not repeat the operation.", parent=self, buttons=("OK",))
+            ok = "OK"
+            if EDITION == "pro":
+                ok = self.tr(ok)
+            msg = CustomMessageBox("Clearing cache and refreshing the app, please do not repeat the operation.", parent=self, buttons=(ok,))
             msg.exec()
             return
         self.clear_cache_action.setEnabled(False)
@@ -840,8 +876,15 @@ class LaunchpadWindow(QWidget):
 
     def on_clear_cache_finished(self, apps, groups, filtered_apps, error_msg):
         self.clear_cache_action.setEnabled(True)
+        ok = "OK"
+        later = "Later"
+        msg_text = "Icon cache cleared, app refreshed.\nRaspberry will restart."
+        if EDITION == "pro":
+            ok = self.tr(ok)
+            later = self.tr(later)
+            msg_text = self.tr(msg_text)
         if error_msg:
-            msg = CustomMessageBox(error_msg, parent=self, buttons=("OK",))
+            msg = CustomMessageBox(error_msg, parent=self, buttons=(ok,))
             msg.exec()
             return
         self.apps = apps
@@ -850,7 +893,7 @@ class LaunchpadWindow(QWidget):
         self.current_page = 0
         self.display_apps(self.filtered_apps, self.current_page)
         msg = RestartMessageBox(
-            "Icon cache cleared, app refreshed.\nRaspberry will restart.", parent=self, buttons=("OK", "Later")
+            msg_text, parent=self, buttons=(ok, later)
         )
         msg.exec()
 
@@ -903,13 +946,18 @@ class LaunchpadWindow(QWidget):
                 itunes_plist = app_path / 'Wrapper' / 'iTunesMetadata.plist'
                 name = None
                 plist = None
+                ok = "ok"
                 if info_plist.exists():
                     try:
                         with open(info_plist, 'rb') as f:
                             plist = plistlib.load(f)
                         name = plist.get('CFBundleDisplayName') or plist.get('CFBundleName') or app_path.name[:-4]
                     except Exception as e:
-                        msg = CustomMessageBox(f"Failed to parse Info.plist: {e}", parent=self, buttons=("OK",))
+                        msg_text = "Failed to parse Info.plist: %n"
+                        if EDITION == "pro":
+                            ok = self.tr(ok)
+                            msg_text = self.tr(msg_text)
+                        msg = CustomMessageBox(msg_text.replace("%n", str(e)), parent=self, buttons=(ok,))
                         msg.exec()
                         return
                 elif itunes_plist.exists():
@@ -918,7 +966,11 @@ class LaunchpadWindow(QWidget):
                             plist = plistlib.load(f)
                         name = plist.get('title') or plist.get('itemName') or app_path.name[:-4]
                     except Exception as e:
-                        msg = CustomMessageBox(f"Failed to parse iTunesMetadata.plist: {e}", parent=self, buttons=("OK",))
+                        msg_text = "Failed to parse iTunesMetadata.plist: %n"
+                        if EDITION == "pro":
+                            ok = self.tr(ok)
+                            msg_text = self.tr(msg_text)
+                        msg = CustomMessageBox(msg_text.replace("%n", str(e)), parent=self, buttons=(ok,))
                         msg.exec()
                         return
                 if not name:
@@ -930,7 +982,11 @@ class LaunchpadWindow(QWidget):
                 if not icon.isNull():
                     save_icon_to_cache(icon, app_path, name)
                 else:
-                    msg = CustomMessageBox("Unable to retrieve the icon for this app.", parent=self, buttons=("OK",))
+                    msg_text = "Unable to retrieve the icon for this app."
+                    if EDITION == "pro":
+                        ok = self.tr(ok)
+                        msg_text = self.tr(msg_text)
+                    msg = CustomMessageBox(msg_text, parent=self, buttons=(ok,))
                     msg.exec()
                     return
                 updated = False
@@ -946,11 +1002,19 @@ class LaunchpadWindow(QWidget):
                             group.apps[idx].name = name
                             group.icon = create_group_icon(group.apps)
                 if updated:
+                    msg_text = "The icon cache for %n has been updated."
+                    if EDITION == "pro":
+                        ok = self.tr(ok)
+                        msg_text = self.tr(msg_text)
                     self.display_apps(self.filtered_apps, self.current_page)
-                    msg = CustomMessageBox(f"The icon cache for {name} has been updated.", parent=self, buttons=("OK",))
+                    msg = CustomMessageBox(msg_text.replace("%n", name), parent=self, buttons=(ok,))
                     msg.exec()
                 else:
-                    msg = CustomMessageBox(f"The icon of {name} has been cached, but the app is not in the main interface list.", parent=self, buttons=("OK",))
+                    msg_text = "The icon of %n has been cached, but the app is not in the main interface list."
+                    if EDITION == "pro":
+                        ok = self.tr(ok)
+                        msg_text = self.tr(msg_text)
+                    msg = CustomMessageBox(msg_text.replace("%n", name), parent=self, buttons=(ok,))
                     msg.exec()
 
     def always_hide_dock(self):
@@ -1124,7 +1188,7 @@ class LaunchpadWindow(QWidget):
 
     def save_current_order(self):
         order_ids = []
-        for typ, obj in self.main_order:
+        for _, obj in self.main_order:
             if isinstance(obj, Group):
                 order_ids.append(obj.name)
             else:
@@ -1174,8 +1238,161 @@ class LaunchpadWindow(QWidget):
     	'''
         subprocess.Popen(['osascript', '-e', applescript])
 
+    def find_matching_paths(self, item_name, all_paths: Iterable[Path]) -> List[Path]:
+        matches = []
+        item_lower = item_name.lower()
+        for path in all_paths:
+            basename = path.name
+            if basename.endswith('.app'):
+                app_main_name = basename[:-4].lower()
+                if app_main_name == item_lower:
+                    matches.append(path)
+        return matches
+
+    def yml_to_json(self, yml_data, match_json_data):
+        yml_obj = yaml.safe_load(yml_data)
+        apps_pages = yml_obj['apps']['pages']
+
+        all_paths = json.loads(match_json_data)
+
+        result = []
+        for page in apps_pages:
+            for folder_entry in page['items']:
+                if isinstance(folder_entry, dict) and 'folder' in folder_entry:
+                    folder_name = folder_entry['folder']
+                    app_set = set()
+                    for subpage in folder_entry.get('pages', []):
+                        for item in subpage.get('items', []):
+                            matches = self.find_matching_paths(item, all_paths)
+                            app_set.update(matches)
+                    result.append({
+                        "name": folder_name,
+                        "apps": sorted(app_set)
+                    })
+        return result
+
+    def reload_groups(self):
+        self.groups = load_groups(self.apps)
+        self.group_dict = {g.name: g for g in self.groups}
+
+        saved = load_main_order()
+        seen = set()
+
+        saved_groups: List[Tuple[str, Group | App]] = []  # [('group', g), ...]
+        saved_apps: List[Tuple[str, App | Group]] = []  # [('app', a), ...]
+
+        for oid in saved:
+            if oid in self.group_dict and oid not in seen and isinstance(oid, str):
+                saved_groups.append(('group', self.group_dict[oid]))
+                seen.add(oid)
+            elif oid in self.app_dict and oid not in seen:
+                a = self.app_dict[oid]
+                if not any(a in g.apps for g in self.groups):
+                    saved_apps.append(('app', a))
+                    seen.add(oid)
+
+        in_groups_bucket = {obj.name for typ, obj in saved_groups if typ == 'group'}
+        for g in self.groups:
+            if g.name not in in_groups_bucket:
+                saved_groups.append(('group', g))
+
+        in_apps_bucket = {obj.path for typ, obj in saved_apps if typ == 'app' and isinstance(obj, App)}
+        for a in self.apps:
+            if (a.path not in in_apps_bucket) and (not any(a in g.apps for g in self.groups)):
+                saved_apps.append(('app', a))
+
+        self.main_order = saved_groups + saved_apps
+
+        self.filtered_apps = [a for a in self.apps if not any(a in g.apps for g in self.groups)]
+        self.current_page = 0
+        self.display_apps(self.filtered_apps, self.current_page)
+        self.save_current_order()
+
     def run_lporg(self):
-        webbrowser.open('https://buymeacoffee.com/ryanthehito/e/451635')
+        if EDITION == "pro":
+            lporg_filename = "lporg"
+            lporg_path = base_path / lporg_filename
+            if not lporg_path.exists():
+                msg = CustomMessageBox(
+                    self.tr(f"lporg not found at %n").replace("%n", str(lporg_path)),
+                    parent=self,
+                    buttons=(self.tr("OK"),),
+                )
+                msg.exec()
+                return
+            base_dir_str = str(base_path / lporg_filename)
+            lporg_cmd = base_dir_str + " save"
+            applescript = f'do shell script "{lporg_cmd}"'
+            output = ""
+
+            def read_config_save(isolated: bool = True, fallback: bool = False, output_result: str = ""):
+                if isolated:
+                    yml_path = (
+                        Path.home()
+                        / "Library/Application Support"
+                        / "lporg"
+                        / "config.yml"
+                    )
+                else:
+                    yml_path = base_path / "config.yml"
+                with open(yml_path, "r", encoding="utf-8") as cf:
+                    yml_data = cf.read()
+                    with open(APP_PATHS_FILE, "r", encoding="utf-8") as apf:
+                        match_json_data = apf.read()
+                        apps_result = self.yml_to_json(yml_data, match_json_data)
+                        with open(GROUPS_FILE, "w", encoding="utf-8") as gf:
+                            json.dump(apps_result, gf, ensure_ascii=False, indent=2)
+                            self.reload_groups()
+                msg = "Executed successfully."
+                if output_result:
+                    msg += "\nOutput:\n%n."
+                elif fallback:
+                    msg += " (Back to default mode)"
+                msg = self.tr(msg + "\nRaspberry will restart.")
+                if output_result:
+                    msg = msg.replace("%n", output_result)
+                dlg = RestartMessageBox(msg, parent=self, buttons=(self.tr("OK"), self.tr("Later")))
+                dlg.exec()
+
+            try:
+                result = subprocess.run(
+                    ["osascript", "-e", applescript], capture_output=True, text=True
+                )
+                output = result.stdout.strip()
+                if result.returncode == 0:
+                    read_config_save(output_result=output)
+                else:
+                    try:
+                        read_config_save(isolated=False)
+                    except Exception as e:
+                        try:
+                            read_config_save(isolated=False, fallback=True)
+                        except Exception as e:
+                            msg = CustomMessageBox(
+                                self.tr(f"Execution failed.\nOutput:\n%n").replace(
+                                    "%n", output
+                                ),
+                                parent=self,
+                                buttons=(self.tr("OK"),),
+                            )
+                            msg.exec()
+            except Exception as e:
+                try:
+                    read_config_save()
+                except Exception as e:
+                    try:
+                        read_config_save(isolated=False, fallback=True)
+                    except Exception as e:
+                        msg = CustomMessageBox(
+                            self.tr(f"Execution failed.\nOutput:\n%n").replace(
+                                "%n", output
+                            ),
+                            parent=self,
+                            buttons=(self.tr("OK"),),
+                        )
+                        msg.exec()
+        else:
+            webbrowser.open('https://buymeacoffee.com/ryanthehito/e/451635')
 
     def animate_page_transition(self, next_page_items, direction="left"):
         grid_layout = self.main_content.grid_layout
@@ -1226,10 +1443,85 @@ class LaunchpadWindow(QWidget):
         self.anim = anim_group_out
 
     def backup_groups(self):
-        webbrowser.open('https://buymeacoffee.com/ryanthehito/e/451635')
+        if EDITION == "pro":
+            backup_base = base_dir / "RaspberryAppPath/Backups"
+            backup_base.mkdir(parents=True, exist_ok=True)
+
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            backup_dir = backup_base / timestamp
+            backup_dir.mkdir(parents=True, exist_ok=True)
+
+            files = [
+                GROUPS_FILE,
+                APP_ORDER_FILE,
+                APP_PATHS_FILE,
+                MAIN_ORDER_FILE,
+            ]
+            icon_cache_dst = backup_dir / ".launchpad_icon_cache"
+
+            for f in files:
+                backup_file = backup_dir / f.name
+                if f.exists():
+                    shutil.copy2(f, backup_file)
+
+            if ICON_CACHE_DIR.exists():
+                shutil.copytree(ICON_CACHE_DIR, icon_cache_dst, dirs_exist_ok=True)
+
+            msg = CustomMessageBox(
+                self.tr("Backup completed!"), parent=self, buttons=(self.tr("OK"),)
+            )
+            msg.exec()
+        else:
+            webbrowser.open('https://buymeacoffee.com/ryanthehito/e/451635')
 
     def restore_backup(self):
-        webbrowser.open('https://buymeacoffee.com/ryanthehito/e/451635')
+        if EDITION == "pro":
+            backup_base = str(base_dir / "RaspberryAppPath/Backups")
+            dialog = QFileDialog(self)
+            dialog.setFileMode(QFileDialog.FileMode.Directory)
+            dialog.setDirectory(backup_base)
+            dialog.setOption(QFileDialog.Option.ShowDirsOnly, True)
+            dialog.setWindowTitle(self.tr("Select a backup folder to restore"))
+
+            if dialog.exec():
+                selected_dirs = dialog.selectedFiles()
+                if selected_dirs:
+                    backup_dir = Path(selected_dirs[0])
+                    files = [
+                        ".launchpad_groups.json",
+                        ".launchpad_app_order.json",
+                        ".launchpad_app_paths.json",
+                        ".launchpad_main_order.json",
+                    ]
+                    icon_cache_src = backup_dir / ".launchpad_icon_cache"
+                    missing = [f for f in files if not (backup_dir / f).exists()]
+                    if missing:
+                        msg = CustomMessageBox(
+                            self.tr(f"Missing files: %n").replace(
+                                "%n", ", ".join(missing)
+                            ),
+                            parent=self,
+                            buttons=(self.tr("OK"),),
+                        )
+                        msg.exec()
+                        return
+                    for f in files:
+                        shutil.copy2(backup_dir / f, Path.home() / f)
+
+                    if icon_cache_src.exists():
+                        if ICON_CACHE_DIR.exists():
+                            ICON_CACHE_DIR.rmdir()
+                        shutil.copytree(
+                            icon_cache_src, ICON_CACHE_DIR, dirs_exist_ok=True
+                        )
+                    dlg = RestartMessageBox(
+                        self.tr("Executed successfully.\nRaspberry will restart."),
+                        parent=self,
+                        buttons=(self.tr("OK"), self.tr("Later")),
+                    )
+                    dlg.exec()
+        else:
+            webbrowser.open('https://buymeacoffee.com/ryanthehito/e/451635')
 
     def adapt_to_screen(self):
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
@@ -1247,6 +1539,13 @@ class LaunchpadWindow(QWidget):
                             (self.height() - gw.height()) // 2)
 
                 self.display_apps(self.filtered_apps, self.current_page)
+
+    def change_language(self, code):
+        cfg_file = RASPBERRY_CONFIG / ".raspberry_lang"
+        cfg_file.write_text(code, encoding="utf-8")
+        msg = RestartMessageBox(self.tr("Language will apply after restart."),
+                               parent=self, buttons=(self.tr("OK"),))
+        msg.exec()
 
     def read_traditional_mode(self):
         if not os.path.exists(self.TRADITIONAL_MODE_FILE):

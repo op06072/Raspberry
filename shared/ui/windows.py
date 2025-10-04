@@ -1,5 +1,5 @@
 from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QFont, QPainterPath, QRegion, QPainter, QColor, QPixmap, QScreen
+from PyQt6.QtGui import QFont, QPainterPath, QRegion, QPainter, QColor, QPixmap, QScreen, QPalette
 from PyQt6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QLabel
 
 import webbrowser
@@ -12,9 +12,9 @@ except Exception as e:  # pragma: no cover
 
 # Shared helpers & widgets
 try:
-    from shared.helper.config import NAME, VERSION
+    from shared.helper.config import NAME, VERSION, EDITION
 except Exception:  # fallback if not yet centralized
-    NAME, VERSION = "Raspberry", "0.0.0"
+    NAME, VERSION, EDITION = "Raspberry", "0.0.0", "standard"
 
 from shared.helper.config import base_path
 from shared.ui.widgets import WhiteButton, MacWindowButton
@@ -24,7 +24,7 @@ from shared.ui.dialogs import CustomDialog, CustomDialog2, CustomDialog3, Custom
 class Window(AcrylicWindow):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
-        self.setWindowTitle("Acrylic Window")
+        # self.setWindowTitle("Acrylic Window")
         self.titleBar.raise_()
 
         # Acrylic effect
@@ -57,51 +57,37 @@ class Window(AcrylicWindow):
 class WindowAbout(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._radius = 16
+        self.radius = 16
+
         self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog | Qt.WindowType.Tool
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Window
+            | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFixedSize(420, 220)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
 
-        # Close button (macOS-style)
-        self.close_btn = MacWindowButton("#FF605C", "x", self)
-        self.close_btn.move(12, 12)
-        self.close_btn.clicked.connect(self.close)
+        self.init_ui()
 
-        # Content
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 28, 28, 24)
-        root.setSpacing(16)
-
-        title = QLabel(f"<b>{NAME}</b>")
-        title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        title.setStyleSheet("font-size: 20px;")
-        root.addWidget(title)
-
-        ver = QLabel(f"Version: {VERSION}")
-        ver.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        ver.setStyleSheet("font-size: 14px; color: #666;")
-        root.addWidget(ver)
-
-        root.addStretch(1)
-
-        ok = WhiteButton("OK")
-        ok.clicked.connect(self.close)
-        ok.setFixedWidth(120)
-        root.addWidget(ok, alignment=Qt.AlignmentFlag.AlignRight)
-
-        self.setLayout(root)
+    def init_ui(self):
+        self.setUpMainWindow()
+        self.setFixedSize(400, 600)
+        self.center()
+        self.setFocus()
 
     # Rounded backdrop paint (light background; dark mode styling is handled globally)
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        rect = QRectF(self.rect())
         path = QPainterPath()
-        path.addRoundedRect(rect, self._radius, self._radius)
+        path.addRoundedRect(rect, self.radius, self.radius)
+
         painter.setClipPath(path)
-        painter.fillPath(path, QColor(255, 255, 255, 245))
+        bg_color = self.palette().color(QPalette.ColorRole.Window)
+        painter.fillPath(path, bg_color)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -136,7 +122,7 @@ class WindowAbout(QWidget):
                 else:
                     label = QLabel(self)
                 if label_img:
-                    img = QPixmap(base_path / "Raspberry_menu.png")
+                    img = QPixmap(str(base_path / "Raspberry_menu.png"))
                     label.setPixmap(img)
                     label.setMaximumHeight(100)
                     label.setMaximumWidth(100)
@@ -175,24 +161,34 @@ class WindowAbout(QWidget):
 
         widgets = []
         label_strings = [
-            f"Version {VERSION}",
+            "Version %n",
             "Thanks for your love🤟.",
             "For more of my works, please visit the homepage🥰.",
             "Special thanks to ut.code(); of the University of Tokyo❤️.",
             "This app is under the protection of  GPL-3.0 license.",
         ]
+        author = "The Author"
+        page = "Github Page"
+        coffee = "Buy me a cup of coffee☕"
+        if EDITION == "pro":
+            label_strings = [self.tr(label_string) for label_string in label_strings]
+            author = self.tr(author)
+            page = self.tr(page)
+            coffee = self.tr(coffee)
+        label_strings[0] = label_strings[0].replace("%n", VERSION)
         for lstr in label_strings:
             main_h_box.addSpacing(5)
             main_h_box.addWidget(widgets.append(widget_set(lstr)))
         main_h_box.addStretch()
 
+
         main_h_box.addWidget(widget_set(widget_height=50, widget_buttons=[
-            ('The Author', 100, self.intro, None),
-            ('Github Page', 100, self.homepage, None),
+            (author, 100, self.intro, None),
+            (page, 100, self.homepage, None),
         ]))
 
         main_h_box.addWidget(
-            widget_set(widget_height=50, widget_buttons=[('Buy me a cup of coffee☕', 215, self.coffee, None)])
+            widget_set(widget_height=50, widget_buttons=[(coffee, 215, self.coffee, None)])
         )
 
         main_h_box.addWidget(widget_set(widget_height=70, widget_buttons=[

@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 from PIL import Image, ImageFilter  # keep parity with originals
 
 # from shared.ui.windows import Window
+from shared.helper.config import EDITION
 from shared.helper.ui_helpers import (
     multiline_elide_with_firstline, is_dark_theme,
     rounded_rect_points, draw_highlight_with_fade,
@@ -32,21 +33,19 @@ class WhiteButton(QPushButton):
     def __init__(self, text):
         super().__init__(text)
         self.setFixedHeight(30)
-        self.setStyleSheet(
-            """
-            QPushButton {
-                background-color: white;
-                color: #444;
-                border: none;
-                border-radius: 15px;
-                font-size: 13px;
-                padding: 5px 20px;
-            }
-            QPushButton:hover {
-                background-color: #f5f5f5;
-            }
-            """
-        )
+        self.setStyleSheet("""
+        QPushButton {
+            background-color: white;
+            color: #444;
+            border: none;
+            border-radius: 15px;
+            font-size: 13px;
+            padding: 5px 20px;
+        }
+        QPushButton:hover {
+            background-color: #f5f5f5;
+        }
+        """)
         shadow = QGraphicsDropShadowEffect(self)
         shadow.setBlurRadius(40)
         shadow.setXOffset(0)
@@ -169,9 +168,10 @@ class CustomMessageBox(QWidget):
         path.addRoundedRect(rect, self.radius, self.radius)
         painter.setClipPath(path)
         if is_dark_theme(self):
-            painter.fillPath(path, QColor(30, 30, 30, 245))
+            col = 30
         else:
-            painter.fillPath(path, QColor(255, 255, 255, 245))
+            col = 255
+        painter.fillPath(path, QColor(col, col, col, 245))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -251,21 +251,21 @@ class RestartMessageBox(QWidget):
         if idx == 0:
             # Keep original behavior: attempt an AppleScript-based restart
             time.sleep(3)
-            applescript = (
-                'if application "Raspberry" is running then\n'
-                '    try\n'
-                '        tell application "Raspberry"\n'
-                '            quit\n'
-                '            delay 1\n'
-                '            activate\n'
-                '        end tell\n'
-                '    on error number -128\n'
-                '        quit application "Raspberry"\n'
-                '        delay 1\n'
-                '        activate application "Raspberry"\n'
-                '    end try\n'
-                'end if'
-            )
+            applescript = """
+                if application "Raspberry" is running then
+                    try
+                        tell application "Raspberry"
+                            quit
+                            delay 1
+                            activate
+                        end tell
+                    on error number -128
+                        quit application "Raspberry"
+                        delay 1
+                        activate application "Raspberry"
+                    end try
+                end if
+                """
             subprocess.Popen(['osascript', '-e', applescript])
         self.result = idx
         self.accept()
@@ -281,9 +281,10 @@ class RestartMessageBox(QWidget):
         path.addRoundedRect(rect, self.radius, self.radius)
         painter.setClipPath(path)
         if is_dark_theme(self):
-            painter.fillPath(path, QColor(30, 30, 30, 245))
+            col = 30
         else:
-            painter.fillPath(path, QColor(255, 255, 255, 245))
+            col = 255
+        painter.fillPath(path, QColor(col, col, col, 245))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -378,15 +379,13 @@ class GlassButton(QPushButton):
     def __init__(self, text="Glass Button", parent=None, on_double_click=None):
         super().__init__(text, parent)
         self.on_double_click = on_double_click
-        self.setStyleSheet(
-            """
+        self.setStyleSheet("""
             background-color: transparent;
             border: none;
             color: white;
             font-size: 16px;
             padding: 8px 24px;
-            """
-        )
+        """)
 
     def mouseDoubleClickEvent(self, event):
         if self.on_double_click:
@@ -416,7 +415,7 @@ class GlassButtonWidget(QWidget):
 class AppButton(QPushButton):
     def __init__(self, app_info: "App", parent=None, parent_group=None, main_window:Optional["LaunchpadWindow"]=None):
         super().__init__(parent)
-        self.app_info = app_info
+        self.app_info: "App" = app_info
         self.parent_group = parent_group
         self.main_window = main_window
         self.setStyleSheet("background: transparent; border: none;")
@@ -461,47 +460,53 @@ class AppButton(QPushButton):
 
     def show_context_menu(self, pos):
         menu = QMenu(self)
-        light_menu_style = (
-            'QMenu {\n'
-            '    background-color: #FFFFFF;\n'
-            '    color: #222222;\n'
-            '    border: 1px solid #CCCCCC;\n'
-            '    border-radius: 12px;\n'
-            '    padding: 4px;\n'
-            '}\n'
-            'QMenu::item {\n'
-            '    padding: 8px 32px 8px 24px;\n'
-            '    min-height: 15px;\n'
-            '    border-radius: 6px;\n'
-            '}\n'
-            'QMenu::item:selected {\n'
-            '    background-color: #0085FF;\n'
-            '    color: #FFFFFF;\n'
-            '}\n'
-        )
-        dark_menu_style = (
-            'QMenu {\n'
-            '    background-color: #232323;\n'
-            '    color: #EEEEEE;\n'
-            '    border: 1px solid #444444;\n'
-            '    border-radius: 12px;\n'
-            '    padding: 4px;\n'
-            '}\n'
-            'QMenu::item {\n'
-            '    padding: 8px 32px 8px 24px;\n'
-            '    min-height: 15px;\n'
-            '    border-radius: 6px;\n'
-            '}\n'
-            'QMenu::item:selected {\n'
-            '    background-color: #0085FF;\n'
-            '    color: #FFFFFF;\n'
-            '}\n'
-        )
+        light_menu_style = """
+            QMenu {
+                background-color: #FFFFFF;
+                color: #222222;
+                border: 1px solid #CCCCCC;
+                border-radius: 12px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 8px 32px 8px 24px;
+                min-height: 15px;
+                border-radius: 6px;
+            }
+            QMenu::item:selected {
+                background-color: #0085FF;
+                color: #FFFFFF;
+            }
+        """
+
+        dark_menu_style = """
+            QMenu {
+                background-color: #232323;
+                color: #EEEEEE;
+                border: 1px solid #444444;
+                border-radius: 12px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 8px 32px 8px 24px;
+                min-height: 15px;
+                border-radius: 6px;
+            }
+            QMenu::item:selected {
+                background-color: #0085FF;
+                color: #FFFFFF;
+            }
+        """
         menu.setStyleSheet(dark_menu_style if is_dark_theme(self) else light_menu_style)
 
         if self.main_window:
             if self.parent_group:
-                move_menu = QMenu("Move to another group", self)
+                move_text = "Move to another group"
+                move_action_text = "Put it back to the main interface"
+                if EDITION == "pro":
+                    move_text = self.tr(move_text)
+                    move_action_text = self.tr(move_action_text)
+                move_menu = QMenu(move_text, self)
                 move_menu.setStyleSheet(dark_menu_style if is_dark_theme(self) else light_menu_style)
                 for group in self.main_window.groups:
                     if self.parent_group and group is self.parent_group:
@@ -509,26 +514,34 @@ class AppButton(QPushButton):
                     if mw := self.main_window:
                         move_menu.addAction(group.name, lambda g=group: mw.move_app_to_group(self, g))
                 menu.addMenu(move_menu)
-                menu.addAction("Put it back to the main interface", self.move_out_of_group)
+                menu.addAction(move_action_text, self.move_out_of_group)
             if not self.parent_group:
-                group_menu = QMenu("Combine into a group", self)
+                group_text = "Combine into a group"
+                group_action_text = "🆕 New group"
+                if EDITION == "pro":
+                    group_text = self.tr(group_text)
+                    group_action_text = self.tr(group_action_text)
+                group_menu = QMenu(group_text, self)
                 if mw := self.main_window:
-                    for group in self.main_window.groups:
+                    for group in mw.groups:
                         group_menu.addAction(group.name, lambda g=group: mw.combine_app_to_group(self, g))
-                    group_menu.addAction("🆕 New group", lambda: mw.combine_app_to_group(self, None))
+                    group_menu.addAction(group_action_text, lambda: mw.combine_app_to_group(self, None))
                 group_menu.setStyleSheet(dark_menu_style if is_dark_theme(self) else light_menu_style)
                 menu.addMenu(group_menu)
-        menu.addAction("Move to the trash can", self.move_to_trash)
+        trash_text = "Move to the trash can"
+        if EDITION == "pro":
+            trash_text = self.tr(trash_text)
+        menu.addAction(trash_text, self.move_to_trash)
         menu.exec(self.mapToGlobal(pos))
 
     def move_out_of_group(self):
-        if self.main_window and self.parent_group:
-            self.main_window.move_app_out_of_group(self.app_info, self.parent_group)
+        if (mw := self.main_window) and self.parent_group:
+            mw.move_app_out_of_group(self.app_info, self.parent_group)
 
     def move_to_trash(self):
         subprocess.Popen(['osascript', '-e', f'tell app "Finder" to move POSIX file "{self.app_info.path}" to trash'])
-        if self.main_window:
-            self.main_window.remove_app(self.app_info)
+        if mw := self.main_window:
+            mw.remove_app(self.app_info)
 
 
 class GroupButton(QPushButton):
@@ -569,61 +582,67 @@ class GroupButton(QPushButton):
         self.customContextMenuRequested.connect(self.show_context_menu)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self.main_window:
-            self.main_window.show_group_widget(self.grp, group_btn=self)
+        if event.button() == Qt.MouseButton.LeftButton and (mw := self.main_window):
+            mw.show_group_widget(self.grp, group_btn=self)
         else:
             super().mousePressEvent(event)
 
     def show_context_menu(self, pos):
         menu = QMenu(self)
-        light_menu_style = (
-            'QMenu {\n'
-            '    background-color: #FFFFFF;\n'
-            '    color: #222222;\n'
-            '    border: 1px solid #CCCCCC;\n'
-            '    border-radius: 12px;\n'
-            '    padding: 4px;\n'
-            '}\n'
-            'QMenu::item {\n'
-            '    padding: 8px 32px 8px 24px;\n'
-            '    min-height: 15px;\n'
-            '    border-radius: 6px;\n'
-            '}\n'
-            'QMenu::item:selected {\n'
-            '    background-color: #0085FF;\n'
-            '    color: #FFFFFF;\n'
-            '}\n'
-        )
-        dark_menu_style = (
-            'QMenu {\n'
-            '    background-color: #232323;\n'
-            '    color: #EEEEEE;\n'
-            '    border: 1px solid #444444;\n'
-            '    border-radius: 12px;\n'
-            '    padding: 4px;\n'
-            '}\n'
-            'QMenu::item {\n'
-            '    padding: 8px 32px 8px 24px;\n'
-            '    min-height: 15px;\n'
-            '    border-radius: 6px;\n'
-            '}\n'
-            'QMenu::item:selected {\n'
-            '    background-color: #0085FF;\n'
-            '    color: #FFFFFF;\n'
-            '}\n'
-        )
+        light_menu_style = """
+            QMenu {
+                background-color: #FFFFFF;
+                color: #222222;
+                border: 1px solid #CCCCCC;
+                border-radius: 12px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 8px 32px 8px 24px;
+                min-height: 15px;
+                border-radius: 6px;
+            }
+            QMenu::item:selected {
+                background-color: #0085FF;
+                color: #FFFFFF;
+            }
+        """
+
+        dark_menu_style = """
+            QMenu {
+                background-color: #232323;
+                color: #EEEEEE;
+                border: 1px solid #444444;
+                border-radius: 12px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 8px 32px 8px 24px;
+                min-height: 15px;
+                border-radius: 6px;
+            }
+            QMenu::item:selected {
+                background-color: #0085FF;
+                color: #FFFFFF;
+            }
+        """
         menu.setStyleSheet(dark_menu_style if is_dark_theme(self) else light_menu_style)
-        menu.addAction("Rename", self.rename_group)
-        menu.addAction("Dissolve this group", self.disband_group)
+        rename_text = "Rename"
+        disband_text = "Dissolve this group"
+        if EDITION == "pro":
+            rename_text = self.tr(rename_text)
+            disband_text = self.tr(disband_text)
+        menu.addAction(rename_text, self.rename_group)
+        menu.addAction(disband_text, self.disband_group)
         menu.exec(self.mapToGlobal(pos))
 
     def rename_group(self):
-        if self.main_window:
-            self.main_window.rename_group(self.grp)
+        if mw := self.main_window:
+            mw.rename_group(self.grp)
 
     def disband_group(self):
-        if self.main_window:
-            self.main_window.disband_group(self.grp)
+        if mw := self.main_window:
+            mw.disband_group(self.grp)
 
 
 class EmptyButton(QPushButton):
@@ -718,7 +737,12 @@ class SearchLineEdit(QLineEdit):
     def focusEvent(self, event, in_out=True):
         self._anim.stop()
         self._anim.setStartValue(self.width())
-        self._anim.setEndValue(self._expanded_width)
+
+        if in_out:
+            width = self._expanded_width
+        else:
+            width = self._base_width
+        self._anim.setEndValue(width)
         self._anim.start()
         if in_out:
             super().focusInEvent(event)
@@ -765,10 +789,13 @@ class MainContentWidget(QWidget):
     def __init__(self, parent, apps, groups, main_window):
         from shared.ui.windows import Window
         super().__init__(parent)
+        search_text = "Search..."
+        if EDITION == "pro":
+            search_text = self.tr(search_text)
         self.setGeometry(parent.geometry())
         self.setAutoFillBackground(True)
         self.search_bar = SearchLineEdit()
-        self.search_bar.setPlaceholderText("Search...")
+        self.search_bar.setPlaceholderText(search_text)
         self.search_bar.setFixedWidth(500)
 
         search_layout = QHBoxLayout()

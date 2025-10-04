@@ -41,14 +41,14 @@ if DEV:
     if getattr(sys, 'frozen', False):
         source_dir = Path(sys.executable).parent.parent / "Resources"
     else:
-        source_dir = Path.cwd()
-    target_dir = base_dir / resource_tarname
-    target_dir.mkdir(parents=True, exist_ok=True)
-    for item in source_dir.iterdir():
-        target_item = target_dir / item.name
-        if EDITION == "pro" and item.is_dir() and item.name == "i18n" and  target_item.exists():
-            target_item.rmdir()
-        if target_item.exists():
-            continue
-        if item.suffix != '.py':
-            target_item.symlink_to(item, target_is_directory=item.is_dir())
+        source_dir = Path.cwd() / "Resources"
+    base_path.mkdir(parents=True, exist_ok=True)
+    if source_dir != base_path:
+        for item in source_dir.iterdir():
+            target_item = base_path / item.name
+            if EDITION == "pro" and item.is_dir() and item.name == "i18n" and target_item.exists():
+                target_item.rmdir()
+            if target_item.exists():
+                continue
+            if item.suffix != '.py':
+                target_item.symlink_to(item, target_is_directory=item.is_dir())
