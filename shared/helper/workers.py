@@ -3,10 +3,10 @@ import shutil
 from pathlib import Path
 
 from PyQt6.QtGui import QIcon
-from PyQt6.QtCore import QMutexLocker, QRunnable, QThread, pyqtSignal, QMutex, pyqtSlot
+from PyQt6.QtCore import QThread, pyqtSignal
 
 from shared.helper.config import ICON_CACHE_DIR, EDITION
-from shared.helper.base import get_app_name_icon_path, get_applications, find_top_level_apps, get_app_name_icon
+from shared.helper.base import get_app_name_icon_path, get_applications, find_top_level_apps
 from shared.helper.storage import (
     load_app_paths, sync_app_paths, save_app_paths, load_groups
 )

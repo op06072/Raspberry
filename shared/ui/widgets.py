@@ -2,7 +2,7 @@ import time
 import subprocess
 from typing import Optional, TYPE_CHECKING
 
-from PyQt6.QtCore import Qt, QRectF, QEventLoop, QPropertyAnimation, QEasingCurve, QPointF
+from PyQt6.QtCore import Qt, QRectF, QEventLoop, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import (
     QPainter, QColor, QPen, QBrush, QLinearGradient,
     QPainterPath, QImage, QIcon, QPixmap,
@@ -16,7 +16,6 @@ from PyQt6.QtWidgets import (
 # PIL conversions used by GlassEffectWidget
 from PIL import Image, ImageFilter  # keep parity with originals
 
-# from shared.ui.windows import Window
 from shared.helper.config import EDITION
 from shared.helper.ui_helpers import (
     multiline_elide_with_firstline, is_dark_theme,

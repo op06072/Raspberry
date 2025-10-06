@@ -8,7 +8,7 @@ import subprocess
 import webbrowser
 from pathlib import Path
 from datetime import datetime
-from typing import Optional, List, Tuple, Dict, Iterable
+from typing import Optional, List, Dict, Iterable
 
 from PyQt6.QtGui import QGuiApplication, QCursor, QMouseEvent, QAction
 from PyQt6.QtCore import (
@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QLayoutItem, QMenuBar,
 )
 
+from shared.ui.group_widget import GroupWidget
 from shared.ui.dialogs import WindowUpdate, PermissionInfoWidget
 from shared.ui.widgets import (
     MainContentWidget, CustomMessageBox, RestartMessageBox,
@@ -33,7 +34,7 @@ from shared.helper.config import (
     APP_ORDER_FILE, MAIN_ORDER_FILE,
     ICON_CACHE_DIR,
 )
-from shared.helper.types import Group, App
+from shared.helper.types import MoveDirection, Moving, Group, App
 from shared.helper.workers import AppScanWorker, ClearCacheWorker
 from shared.helper.ui_helpers import get_finder_icon, is_dark_theme
 from shared.helper.storage import (
@@ -41,7 +42,6 @@ from shared.helper.storage import (
     save_app_order, app_icon_cache_path, create_group_icon,
     save_icon_to_cache, save_main_order,
 )
-from shared.ui.group_widget import GroupWidget
 
 
 class LaunchpadWindow(QWidget):
@@ -72,18 +72,18 @@ class LaunchpadWindow(QWidget):
         self.group_dict = {g.name: g for g in self.groups}
 
         main_order = load_main_order()
-        self.main_order: List[Tuple[str, Group | App]] = []
+        self.main_order: List[Group | App] = []
         for oid in main_order:
             if isinstance(oid, str) and oid in self.group_dict:
-                self.main_order.append(('group', self.group_dict[oid]))
+                self.main_order.append(self.group_dict[oid])
             elif oid in self.app_dict:
-                self.main_order.append(('app', self.app_dict[oid]))
+                self.main_order.append(self.app_dict[oid])
         for g in self.groups:
             if ('group', g) not in self.main_order:
-                self.main_order.append(('group', g))
+                self.main_order.append(g)
         for a in self.apps:
             if ('app', a) not in self.main_order and not any(a in g.apps for g in self.groups):
-                self.main_order.append(('app', a))
+                self.main_order.append(a)
 
         order = list(load_app_order())
         app_dict: Dict[Path, App] = {a.path: a for a in self.apps if not any(a in g.apps for g in self.groups)}
@@ -250,6 +250,8 @@ class LaunchpadWindow(QWidget):
 
         self.clear_cache_worker = None
 
+        self.moving = Moving()
+
         self._always_hide_dock = False
 
         self._cooldown = False
@@ -336,14 +338,16 @@ class LaunchpadWindow(QWidget):
         else:
             page_items = self.main_order[start:end]
 
-        for idx, (typ, obj) in enumerate(page_items):
+        for idx, obj in enumerate(page_items):
             row, col = divmod(idx, 7)
             if row >= 5:
                 break
-            if typ == 'group' and isinstance(obj, Group):
+            if isinstance(obj, Group):
                 btn = GroupButton(obj, self.main_content.grid_widget, main_window=self)
             elif isinstance(obj, App):
                 btn = AppButton(obj, self.main_content.grid_widget, main_window=self)
+            else:
+                btn = None
             grid_layout.addWidget(btn, row, col)
 
         total = len(page_items)
@@ -422,18 +426,18 @@ class LaunchpadWindow(QWidget):
             )
             self.groups.append(group)
             last_group_idx = -1
-            for idx, (typ, obj) in enumerate(self.main_order):
-                if typ == 'group':
+            for idx, obj in enumerate(self.main_order):
+                if isinstance(obj, Group):
                     last_group_idx = idx
             insert_idx = last_group_idx + 1
-            self.main_order.insert(insert_idx, ('group', group))
+            self.main_order.insert(insert_idx, group)
         elif app_btn.app_info not in group.apps:
             group.apps.append(app_btn.app_info)
             group.icon = create_group_icon(group.apps)
         if app_btn.app_info in self.filtered_apps:
             self.filtered_apps.remove(app_btn.app_info)
-        for idx, (typ, obj) in enumerate(self.main_order):
-            if typ == 'app' and obj == app_btn.app_info:
+        for idx, obj in enumerate(self.main_order):
+            if obj == app_btn.app_info and isinstance(obj, App):
                 del self.main_order[idx]
                 break
         save_groups(self.groups)
@@ -590,8 +594,8 @@ class LaunchpadWindow(QWidget):
                 group.apps.remove(app_info)
                 group.icon = create_group_icon(group.apps)
         self.main_order = [
-            (typ, obj) for (typ, obj) in self.main_order
-            if not (typ == 'app' and obj == app_info)
+            obj for obj in self.main_order
+            if not (obj == app_info and isinstance(obj, App))
         ]
         save_groups(self.groups)
         self.save_current_order()
@@ -612,10 +616,10 @@ class LaunchpadWindow(QWidget):
             self.groups.remove(group)
         save_groups(self.groups)
 
-        self.main_order = [(typ, obj) for (typ, obj) in self.main_order if not (typ == 'group' and obj == group)]
+        self.main_order = [obj for obj in self.main_order if not (obj == group and isinstance(obj, Group))]
 
         for app in apps_to_add:
-            self.main_order.append(('app', app))
+            self.main_order.append(app)
 
         self.group_dict = {g.name: g for g in self.groups}
 
@@ -643,19 +647,19 @@ class LaunchpadWindow(QWidget):
         new_apps: List[App] = result.get('new_apps', [])
         all_paths = set(result.get('all_paths', []))
         if not self.main_order:
-            self.main_order = [('group', g) for g in self.groups]
-            self.main_order += [('app', a) for a in self.apps if not any(a in g.apps for g in self.groups)]
+            self.main_order = [g for g in self.groups]
+            self.main_order += [a for a in self.apps if not any(a in g.apps for g in self.groups)]
         if new_apps:
             self.apps.extend(new_apps)
             self.apps = self.dedup_apps(self.apps)
             for a in new_apps:
                 if not any(a in g.apps for g in self.groups):
                     already_in_main = any(
-                        (typ == 'app' and isinstance(obj, App) and obj.path == a.path)
-                        for typ, obj in self.main_order
+                        (isinstance(obj, App) and obj.path == a.path)
+                        for obj in self.main_order
                     )
                     if not already_in_main:
-                        self.main_order.append(('app', a))
+                        self.main_order.append(a)
                     already_in_filtered = any(a.path == fa.path for fa in self.filtered_apps)
                     if not already_in_filtered:
                         self.filtered_apps.append(a)
@@ -684,98 +688,69 @@ class LaunchpadWindow(QWidget):
                     if cache_path.exists():
                         os.remove(cache_path)
             self.main_order = [
-                (typ, obj) for (typ, obj) in self.main_order
-                if not (typ == 'app' and isinstance(obj, App) and obj.path in removed_paths)
+                obj for obj in self.main_order
+                if not (isinstance(obj, App) and obj.path in removed_paths)
             ]
         save_app_order([a.path for a in self.filtered_apps])  # save again
         self.save_current_order()
         self.display_apps(self.filtered_apps, self.current_page)
 
-    def focus_next_btn(self):
+    def btn_focus(self, direction: MoveDirection):
+        apps_per_row = 7
         grid_layout = self.main_content.grid_layout
         btns = []
         for i in range(grid_layout.count()):
-            item = grid_layout.itemAt(i)
-            if item and (w := item.widget()) and isinstance(w, (AppButton, GroupButton)):
+            if (item := grid_layout.itemAt(i)) and (w := item.widget()) and isinstance(w, (AppButton, GroupButton)):
                 btns.append(w)
         if not btns:
             return
+
         if self.focused_btn not in btns:
             self.focus_index = -1
             self.focused_btn = None
-        if self.focused_btn:
+
+        if direction in (self.moving.up, self.moving.down):
+            for b in btns:
+                b.icon_label.setStyleSheet("")
+        elif self.focused_btn:
             self.focused_btn.icon_label.setStyleSheet("")
-        self.focus_index = (self.focus_index + 1) % len(btns)
+
+        step, first_if_unfocused = 0, False
+        match direction:
+            case self.moving.next:
+                step, first_if_unfocused = +1, False
+            case self.moving.prev:
+                step, first_if_unfocused = -1, False
+            case self.moving.up:
+                step, first_if_unfocused = -apps_per_row, True
+            case self.moving.down:
+                step, first_if_unfocused = apps_per_row, True
+            case _:
+                return
+
+        next_index = 0
+        if not (self.focus_index == -1 and first_if_unfocused):
+            next_index = (self.focus_index + step) % len(btns)
+
+        self.focus_index = next_index
         self.focused_btn = btns[self.focus_index]
         self.focused_btn.icon_label.setStyleSheet(
             "border: 1.5px solid #0085FF; border-radius: 24px; padding: 0px;"
         )
+
         self.setFocus()
+
+    def focus_next_btn(self):
+        self.btn_focus(self.moving.next)
 
     def focus_prev_btn(self):
-        grid_layout = self.main_content.grid_layout
-        btns = []
-        for i in range(grid_layout.count()):
-            item = grid_layout.itemAt(i)
-            if item and (w := item.widget()) and isinstance(w, (AppButton, GroupButton)):
-                btns.append(w)
-        if not btns:
-            return
-        if self.focused_btn not in btns:
-            self.focus_index = -1
-            self.focused_btn = None
-        if self.focused_btn:
-            self.focused_btn.icon_label.setStyleSheet("")
-        self.focus_index = (self.focus_index - 1 + len(btns)) % len(btns)
-        self.focused_btn = btns[self.focus_index]
-        self.focused_btn.icon_label.setStyleSheet(
-            "border: 1.5px solid #0085FF; border-radius: 24px; padding: 0px;"
-        )
-        self.setFocus()
+        self.btn_focus(self.moving.prev)
 
     def focus_up_btn(self):
-        grid_layout = self.main_content.grid_layout
-        btns = []
-        for i in range(grid_layout.count()):
-            item = grid_layout.itemAt(i)
-            if item and (w := item.widget()) and isinstance(w, (AppButton, GroupButton)):
-                btns.append(w)
-        if not btns:
-            return
-        for btn in btns:
-            btn.icon_label.setStyleSheet("")
-        apps_per_row = 7
-        if self.focus_index == -1:
-            self.focus_index = 0
-        else:
-            self.focus_index = (self.focus_index - apps_per_row) % len(btns)
-        self.focused_btn = btns[self.focus_index]
-        self.focused_btn.icon_label.setStyleSheet(
-            "border: 1.5px solid #0085FF; border-radius: 24px; padding: 0px;"
-        )
-        self.setFocus()
+        self.btn_focus(self.moving.up)
 
     def focus_down_btn(self):
-        grid_layout = self.main_content.grid_layout
-        btns = []
-        for i in range(grid_layout.count()):
-            item = grid_layout.itemAt(i)
-            if item and (w := item.widget()) and isinstance(w, (AppButton, GroupButton)):
-                btns.append(w)
-        if not btns:
-            return
-        for btn in btns:
-            btn.icon_label.setStyleSheet("")
-        apps_per_row = 7
-        if self.focus_index == -1:
-            self.focus_index = 0
-        else:
-            self.focus_index = (self.focus_index + apps_per_row) % len(btns)
-        self.focused_btn = btns[self.focus_index]
-        self.focused_btn.icon_label.setStyleSheet(
-            "border: 1.5px solid #0085FF; border-radius: 24px; padding: 0px;"
-        )
-        self.setFocus()
+        self.btn_focus(self.moving.down)
 
     def eventFilter(self, obj, event):
         if event.type() == event.Type.KeyPress:
@@ -849,13 +824,13 @@ class LaunchpadWindow(QWidget):
         )
         if not in_other_group and app_info not in self.filtered_apps:
             self.filtered_apps.append(app_info)
-            self.main_order = [(typ, obj) for (typ, obj) in self.main_order if not (typ == 'app' and obj == app_info)]
+            self.main_order = [obj for obj in self.main_order if not (obj == app_info and isinstance(obj, App))]
             last_app_idx = -1
-            for idx, (typ, _) in enumerate(self.main_order):
-                if typ == 'app':
+            for idx, obj in enumerate(self.main_order):
+                if isinstance(obj, App):
                     last_app_idx = idx
             insert_idx = last_app_idx + 1
-            self.main_order.insert(insert_idx, ('app', app_info))
+            self.main_order.insert(insert_idx, app_info)
             self.save_current_order()
         self.display_apps(self.filtered_apps, self.current_page)
         if self.group_widget and self.group_widget.group is group:
@@ -933,7 +908,7 @@ class LaunchpadWindow(QWidget):
             self.show_dock()
         super().hideEvent(event)
 
-    def update_single_app_icon(self):
+    def update_single_app_icon(self, real_name = False):
         file_dialog = QFileDialog(self)
         file_dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
         file_dialog.setNameFilter("App Files (*.app)")
@@ -942,39 +917,42 @@ class LaunchpadWindow(QWidget):
             selected_files = file_dialog.selectedFiles()
             if selected_files:
                 app_path = Path(selected_files[0])
-                info_plist = app_path / 'Contents' / 'Info.plist'
-                itunes_plist = app_path / 'Wrapper' / 'iTunesMetadata.plist'
-                name = None
-                plist = None
                 ok = "ok"
-                if info_plist.exists():
-                    try:
-                        with open(info_plist, 'rb') as f:
-                            plist = plistlib.load(f)
-                        name = plist.get('CFBundleDisplayName') or plist.get('CFBundleName') or app_path.name[:-4]
-                    except Exception as e:
-                        msg_text = "Failed to parse Info.plist: %n"
-                        if EDITION == "pro":
-                            ok = self.tr(ok)
-                            msg_text = self.tr(msg_text)
-                        msg = CustomMessageBox(msg_text.replace("%n", str(e)), parent=self, buttons=(ok,))
-                        msg.exec()
-                        return
-                elif itunes_plist.exists():
-                    try:
-                        with open(itunes_plist, 'rb') as f:
-                            plist = plistlib.load(f)
-                        name = plist.get('title') or plist.get('itemName') or app_path.name[:-4]
-                    except Exception as e:
-                        msg_text = "Failed to parse iTunesMetadata.plist: %n"
-                        if EDITION == "pro":
-                            ok = self.tr(ok)
-                            msg_text = self.tr(msg_text)
-                        msg = CustomMessageBox(msg_text.replace("%n", str(e)), parent=self, buttons=(ok,))
-                        msg.exec()
-                        return
-                if not name:
-                    name = app_path.name[:-4]
+                if real_name:
+                    info_plist = app_path / 'Contents' / 'Info.plist'
+                    itunes_plist = app_path / 'Wrapper' / 'iTunesMetadata.plist'
+                    name = None
+                    plist = None
+                    if info_plist.exists():
+                        try:
+                            with open(info_plist, 'rb') as f:
+                                plist = plistlib.load(f)
+                            name = plist.get('CFBundleDisplayName') or plist.get('CFBundleName') or app_path.name[:-4]
+                        except Exception as e:
+                            msg_text = "Failed to parse Info.plist: %n"
+                            if EDITION == "pro":
+                                ok = self.tr(ok)
+                                msg_text = self.tr(msg_text)
+                            msg = CustomMessageBox(msg_text.replace("%n", str(e)), parent=self, buttons=(ok,))
+                            msg.exec()
+                            return
+                    elif itunes_plist.exists():
+                        try:
+                            with open(itunes_plist, 'rb') as f:
+                                plist = plistlib.load(f)
+                            name = plist.get('title') or plist.get('itemName') or app_path.name[:-4]
+                        except Exception as e:
+                            msg_text = "Failed to parse iTunesMetadata.plist: %n"
+                            if EDITION == "pro":
+                                ok = self.tr(ok)
+                                msg_text = self.tr(msg_text)
+                            msg = CustomMessageBox(msg_text.replace("%n", str(e)), parent=self, buttons=(ok,))
+                            msg.exec()
+                            return
+                    if not name:
+                        name = app_path.name[:-4]
+                else:
+                    name = app_path.name.rsplit(".app")[1][0]
                 cache_path = app_icon_cache_path(app_path, name)
                 if cache_path.exists():
                     os.remove(cache_path)
@@ -1134,9 +1112,9 @@ class LaunchpadWindow(QWidget):
     def move_focused_btn_left(self):
         if not self.focused_btn:
             return
-        for idx, (typ, obj) in enumerate(self.main_order):
-            if (isinstance(self.focused_btn, AppButton) and typ == 'app' and obj == self.focused_btn.app_info) or \
-                    (isinstance(self.focused_btn, GroupButton) and typ == 'group' and obj == self.focused_btn.group):
+        for idx, obj in enumerate(self.main_order):
+            if (isinstance(self.focused_btn, AppButton) and obj == self.focused_btn.app_info and isinstance(obj, App)) or \
+                    (isinstance(self.focused_btn, GroupButton) and obj == self.focused_btn.group and isinstance(obj, Group)):
                 break
         else:
             return
@@ -1153,9 +1131,9 @@ class LaunchpadWindow(QWidget):
     def move_focused_btn_right(self):
         if not self.focused_btn:
             return
-        for idx, (typ, obj) in enumerate(self.main_order):
-            if (isinstance(self.focused_btn, AppButton) and typ == 'app' and obj == self.focused_btn.app_info) or \
-                    (isinstance(self.focused_btn, GroupButton) and typ == 'group' and obj == self.focused_btn.group):
+        for idx, obj in enumerate(self.main_order):
+            if (isinstance(self.focused_btn, AppButton) and obj == self.focused_btn.app_info and isinstance(obj, App)) or \
+                    (isinstance(self.focused_btn, GroupButton) and obj == self.focused_btn.group and isinstance(obj, Group)):
                 break
         else:
             return
@@ -1188,7 +1166,7 @@ class LaunchpadWindow(QWidget):
 
     def save_current_order(self):
         order_ids = []
-        for _, obj in self.main_order:
+        for obj in self.main_order:
             if isinstance(obj, Group):
                 order_ids.append(obj.name)
             else:
@@ -1278,28 +1256,28 @@ class LaunchpadWindow(QWidget):
         saved = load_main_order()
         seen = set()
 
-        saved_groups: List[Tuple[str, Group | App]] = []  # [('group', g), ...]
-        saved_apps: List[Tuple[str, App | Group]] = []  # [('app', a), ...]
+        saved_groups: List[Group | App] = []
+        saved_apps: List[App | Group] = []
 
         for oid in saved:
             if oid in self.group_dict and oid not in seen and isinstance(oid, str):
-                saved_groups.append(('group', self.group_dict[oid]))
+                saved_groups.append(self.group_dict[oid])
                 seen.add(oid)
             elif oid in self.app_dict and oid not in seen:
                 a = self.app_dict[oid]
                 if not any(a in g.apps for g in self.groups):
-                    saved_apps.append(('app', a))
+                    saved_apps.append(a)
                     seen.add(oid)
 
-        in_groups_bucket = {obj.name for typ, obj in saved_groups if typ == 'group'}
+        in_groups_bucket = {obj.name for obj in saved_groups if isinstance(obj, Group)}
         for g in self.groups:
             if g.name not in in_groups_bucket:
-                saved_groups.append(('group', g))
+                saved_groups.append(g)
 
-        in_apps_bucket = {obj.path for typ, obj in saved_apps if typ == 'app' and isinstance(obj, App)}
+        in_apps_bucket = {obj.path for obj in saved_apps if isinstance(obj, App)}
         for a in self.apps:
             if (a.path not in in_apps_bucket) and (not any(a in g.apps for g in self.groups)):
-                saved_apps.append(('app', a))
+                saved_apps.append(a)
 
         self.main_order = saved_groups + saved_apps
 

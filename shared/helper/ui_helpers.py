@@ -10,7 +10,7 @@ from PyQt6.QtGui import (
 )
 
 import objc
-from AppKit import NSWorkspace, NSBitmapImageRep, NSPNGFileType
+from AppKit import NSWorkspace
 from Foundation import NSUserDefaults, NSObject
 
 from PIL import Image, ImageQt

@@ -2,14 +2,11 @@ import sys
 import json
 import plistlib
 import subprocess
-import hashlib
 from pathlib import Path
-from typing import Optional, Sequence, List, Iterable, Tuple, Any
+from typing import Sequence, List, Iterable, Tuple
 
 import multiprocessing as mp
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed, as_completed
-
-# from interpreters_backport.concurrent.futures import InterpreterPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 if sys.version_info >= (3, 14):
     try:
@@ -20,18 +17,16 @@ if sys.version_info >= (3, 14):
 else:
     _has_interpreter_pool = False
 
-from PyQt6.QtCore import QMutex, QThreadPool, QRunnable, QMutexLocker, pyqtSlot
-from PyQt6.QtGui import QGuiApplication, QIcon
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtGui import QIcon
+from PyQt6.QtCore import QThreadPool, QRunnable, pyqtSlot
 
+from shared.helper.types import App
+from shared.helper.config import ICON_CACHE_DIR
 from shared.helper.ui_helpers import get_finder_icon, ThemeObserver
 from shared.helper.storage import (
     sync_app_paths, load_app_paths, save_app_paths,
     load_icon_from_cache, save_icon_to_cache,
-    app_icon_cache_path,
 )
-from shared.helper.config import ICON_CACHE_DIR
-from shared.helper.types import App
 
 
 class IconWorker(QRunnable):
@@ -47,7 +42,6 @@ class IconWorker(QRunnable):
     @pyqtSlot()
     def run(self):
         try:
-            # app_obj = get_app_icon(self.app_name, self.app_path)
             app_obj = get_app_qicon(self.app_name, self.app_path, self.icon_path)
             self.results.append(app_obj)
         except Exception as e:
@@ -78,6 +72,7 @@ def find_top_level_apps(app_dirs: Iterable[Path]) -> List[Path]:
 def get_app_name_icon_path(app_path_and_cache_config: Tuple[Path, Path]) -> Tuple[str, Path, Path]:
     def get_app_name(app_path: Path, real_name: bool = False) -> str:
         if real_name:
+            import plistlib
             info_plist = app_path / "Contents" / "Info.plist"
             itunes_plist = app_path / "Wrapper" / "iTunesMetadata.plist"
             name = None
@@ -85,7 +80,6 @@ def get_app_name_icon_path(app_path_and_cache_config: Tuple[Path, Path]) -> Tupl
 
             if info_plist.exists():
                 import json
-                import plistlib
                 import subprocess
                 try:
                     try:
@@ -216,30 +210,6 @@ def get_app_name_icon_path(app_path_and_cache_config: Tuple[Path, Path]) -> Tupl
 
         return name, app_path, cache_config / Path(f"{safe_name}_{h}.png")
     return get_apps_name_icon(app_path_and_cache_config)
-
-def get_app_icon(name: str, app_path: Path) -> App:
-    print("start get_app_icon", name)
-    icon = load_icon_from_cache(app_path, name)
-    print("end get_app_icon_cache", name)
-
-    if not icon:
-        try:
-            print("start get_finder_icon", name)
-            icon = get_finder_icon(app_path)
-            print("end get_finder_icon", name)
-            if not icon.isNull():
-                print("start saving", name)
-                save_icon_to_cache(icon, app_path, name)
-                print("end saving", name)
-        except Exception as e:
-            print(f"Failed to load icon for {app_path}: {e}")
-            icon = QIcon()
-
-    return App(
-        name=name,
-        icon=icon,
-        path=app_path,
-    )
 
 def get_app_qicon(name: str, app_path: Path, icon_path: Path) -> App:
     icon = QIcon(str(icon_path))

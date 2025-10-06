@@ -1,17 +1,20 @@
 import sys
+
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QColor
 from PyQt6.QtCore import QTimer
+
+from shared.helper.workers import AppIndexWorker
 from shared.helper.base import install_theme_observer
 from shared.helper.config import EDITION, RASPBERRY_CONFIG
 from shared.helper.ui_helpers import ThemeObserver, theme_change, load_translation
-from shared.ui.dialogs import IndexingDialog, PermissionInfoWidget
+
 from shared.ui.launchpad import LaunchpadWindow
-from shared.helper.workers import AppIndexWorker
-if sys.platform == "darwin":
-    from Foundation import NSObject
-    from AppKit import NSApp
+from shared.ui.dialogs import IndexingDialog, PermissionInfoWidget
+
+from Foundation import NSObject
+from AppKit import NSApp
 
 
 style_sheet_ori = '''

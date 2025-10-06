@@ -1,6 +1,6 @@
 from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QFont, QPainterPath, QRegion, QPainter, QColor, QPixmap, QScreen, QPalette
 from PyQt6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QLabel
+from PyQt6.QtGui import QFont, QPainterPath, QRegion, QPainter, QPixmap, QScreen, QPalette
 
 import webbrowser
 from typing import Optional, List, Tuple, Callable
@@ -11,12 +11,8 @@ except Exception as e:  # pragma: no cover
     raise
 
 # Shared helpers & widgets
-try:
-    from shared.helper.config import NAME, VERSION, EDITION
-except Exception:  # fallback if not yet centralized
-    NAME, VERSION, EDITION = "Raspberry", "0.0.0", "standard"
+from shared.helper.config import NAME, VERSION, EDITION, base_path
 
-from shared.helper.config import base_path
 from shared.ui.widgets import WhiteButton, MacWindowButton
 from shared.ui.dialogs import CustomDialog, CustomDialog2, CustomDialog3, CustomDialog4
 

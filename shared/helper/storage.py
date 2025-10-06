@@ -6,12 +6,10 @@ from typing import Any, Dict, List, Optional, Sequence, Iterable
 
 from PyQt6.QtGui import QIcon, QPixmap
 
+from shared.helper.types import GroupSave, Group, App
 from shared.helper.ui_helpers import create_group_icon
 from shared.helper.config import GROUPS_FILE, APP_PATHS_FILE, APP_ORDER_FILE, MAIN_ORDER_FILE, ICON_CACHE_DIR
-from shared.helper.types import GroupSave, Group, App
 
-
-group_type = Dict[str, str | List[str] | List[Dict[str, str]] | QIcon]
 
 def _read_json(path: str | Path) -> Any:
     try:
@@ -49,16 +47,6 @@ def sync_app_paths() -> List[Path]:
     if len(valid_paths) != len(app_paths):
         save_app_paths(valid_paths)
     return valid_paths
-
-def write_icon_png_cache(app_path: Path, cache_path: Path) -> bool:
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    if png := get_app_icon_png_bytes(app_path):
-        return False
-    tmp = cache_path.with_suffix(cache_path.suffix + ".tmp")
-    with open(tmp, "wb") as f:
-        f.write(png)
-    tmp.replace(cache_path)
-    return True
 
 def app_icon_cache_path(app_path: Path, app_name: str) -> Path:
     safe_name = app_name.replace("/", "_").replace(" ", "_")

@@ -1,4 +1,5 @@
-from typing import List, Dict, Any
+from __future__ import annotations
+from typing import List, Dict, Any, overload
 from PyQt6.QtGui import QIcon
 from pathlib import Path
 from dataclasses import dataclass
@@ -42,3 +43,26 @@ class GroupSave:
             'name': self.name,
             'apps': list(map(str, self.apps)),
         }
+
+@dataclass
+class MoveDirection:
+    name: str
+
+    @overload
+    def __eq__(self, other: MoveDirection) -> bool: ...
+    @overload
+    def __eq__(self, other: str) -> bool: ...
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, MoveDirection):
+            return self.name == other.name
+        if isinstance(other, str):
+            return self.name == other
+        return NotImplemented
+
+
+@dataclass
+class Moving:
+    prev: MoveDirection = MoveDirection("prev")
+    next: MoveDirection = MoveDirection("next")
+    up: MoveDirection = MoveDirection("up")
+    down: MoveDirection = MoveDirection("down")
